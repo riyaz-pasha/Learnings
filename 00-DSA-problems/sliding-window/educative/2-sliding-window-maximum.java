@@ -688,3 +688,608 @@ class SlidingWindowMaximum {
         System.out.println("Example 3 result: " + Arrays.toString(monotonicDeque(example3, 2)));
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Comparator;
+import java.util.PriorityQueue;
+
+/**
+ * Sliding Window Maximum - Max Heap Approach (Lazy Deletion)
+ *
+ * Problem:
+ * Given an integer array nums and a window size k, find the maximum
+ * element in every contiguous subarray (window) of size k.
+ *
+ * Example:
+ *
+ * nums = [1, 3, -1, -3, 5, 3, 6, 7]
+ * k = 3
+ *
+ * Windows:
+ *
+ * [1,  3, -1]  -> 3
+ * [3, -1, -3]  -> 3
+ * [-1, -3, 5]  -> 5
+ * [-3,  5,  3] -> 5
+ * [5,   3,  6] -> 6
+ * [3,   6,  7] -> 7
+ *
+ * Output:
+ * [3, 3, 5, 5, 6, 7]
+ *
+ *
+ * APPROACH: MAX HEAP + LAZY DELETION
+ *
+ * We maintain a max heap containing records with:
+ * 1. value       -> The actual array element.
+ * 2. index       -> The element's original index in the array.
+ *
+ * The max heap always gives us the largest value among its elements.
+ *
+ * However, the heap may contain elements that have already expired
+ * (fallen outside the current sliding window).
+ *
+ * We remove these expired elements lazily, meaning:
+ *
+ * We remove an expired element only when it reaches the top of the heap.
+ *
+ *
+ * WHY DO WE STORE THE INDEX?
+ *
+ * Consider:
+ *
+ * nums = [10, 20, 30, 40]
+ * k = 2
+ *
+ * Current window: [10, 20]
+ * Next window:    [20, 30]
+ *
+ * The element 10 has expired.
+ *
+ * If we store only values, we cannot reliably identify whether a
+ * particular heap element belongs to the current window.
+ *
+ * By storing the original index, we can check:
+ *
+ * index < windowLeftBoundary
+ *
+ * If true, the element is outside the current window.
+ *
+ *
+ * TIME COMPLEXITY:
+ *
+ * n = total number of elements
+ * k = sliding window size
+ *
+ * Every element is inserted exactly once.
+ * Every element can be removed at most once.
+ *
+ * offer() -> O(log n) worst case
+ * poll()  -> O(log n) worst case
+ * peek()  -> O(1)
+ *
+ * Why log n and not log k?
+ *
+ * Because this implementation uses lazy deletion.
+ * Expired elements can remain inside the heap if they are not
+ * at the top.
+ *
+ * Therefore, the heap can grow to O(n) elements.
+ *
+ * Total Time:  O(n log n)
+ * Total Space: O(n)
+ */
+public class SlidingWindowMaximum {
+
+    /**
+     * Record representing an element in the priority queue.
+     *
+     * Records are immutable data carriers.
+     *
+     * value -> Actual array value.
+     * index -> Original position in the input array.
+     */
+    private record HeapEntry(int value, int index) {
+    }
+
+    /**
+     * Returns the maximum element in every sliding window of size k.
+     *
+     * @param nums input array
+     * @param k    window size
+     * @return maximum element of every window
+     */
+    public static int[] maxHeapApproach(int[] nums, int k) {
+
+        // ---------------------------------------------------------
+        // STEP 1: Handle invalid or edge-case inputs.
+        // ---------------------------------------------------------
+
+        if (nums == null || nums.length == 0) {
+            return new int[0];
+        }
+
+        int n = nums.length;
+
+        // A window cannot be larger than the input array.
+        // Also, window size must be positive.
+        if (k <= 0 || k > n) {
+            throw new IllegalArgumentException(
+                    "Window size must be between 1 and nums.length"
+            );
+        }
+
+        // ---------------------------------------------------------
+        // STEP 2: Calculate the number of possible windows.
+        // ---------------------------------------------------------
+
+        /*
+         * WHY n - k + 1?
+         *
+         * Suppose:
+         *
+         * n = 8
+         * k = 3
+         *
+         * Possible windows:
+         *
+         * Start index 0: [1, 3, -1]
+         * Start index 1: [3, -1, -3]
+         * Start index 2: [-1, -3, 5]
+         * Start index 3: [-3, 5, 3]
+         * Start index 4: [5, 3, 6]
+         * Start index 5: [3, 6, 7]
+         *
+         * Valid starting indices:
+         *
+         * 0, 1, 2, 3, 4, 5
+         *
+         * Number of windows = 6.
+         *
+         * Formula:
+         *
+         * n - k + 1
+         *
+         * = 8 - 3 + 1
+         * = 6
+         *
+         *
+         * DERIVATION:
+         *
+         * A window of size k starting at index s occupies:
+         *
+         * [s, s + 1, ..., s + k - 1]
+         *
+         * Its last index must be less than n:
+         *
+         * s + k - 1 < n
+         *
+         * s <= n - k
+         *
+         * Therefore, valid starting indices are:
+         *
+         * 0 through n - k (inclusive).
+         *
+         * Number of indices:
+         *
+         * (n - k) - 0 + 1
+         *
+         * = n - k + 1
+         *
+         * IMPORTANT:
+         *
+         * The +1 appears because both endpoints are included.
+         *
+         * General rule:
+         *
+         * Number of integer positions in an inclusive range [L, R]:
+         *
+         * R - L + 1
+         *
+         * If the range is exclusive at one end, the formula changes.
+         *
+         * For example:
+         *
+         * [0, 5] -> 6 positions -> 5 - 0 + 1
+         * [0, 5) -> 5 positions -> 5 - 0
+         */
+
+        int outputLength = n - k + 1;
+
+        int[] result = new int[outputLength];
+
+        // ---------------------------------------------------------
+        // STEP 3: Create a MAX HEAP.
+        // ---------------------------------------------------------
+
+        /*
+         * PriorityQueue is a min heap by default.
+         *
+         * We provide a custom Comparator to make it a max heap.
+         *
+         * Comparator.comparingInt(HeapEntry::value).reversed()
+         *
+         * Higher values receive higher priority.
+         *
+         * We don't need to sort by index.
+         * Index is only used to identify expired elements.
+         *
+         * Note:
+         * Equal values can appear in any relative order.
+         */
+
+        PriorityQueue<HeapEntry> maxHeap = new PriorityQueue<>(
+                Comparator.comparingInt(HeapEntry::value).reversed()
+        );
+
+        // ---------------------------------------------------------
+        // STEP 4: Traverse the input array.
+        // ---------------------------------------------------------
+
+        for (int currentIndex = 0; currentIndex < n; currentIndex++) {
+
+            // -----------------------------------------------------
+            // 4.1 Insert the current element into the max heap.
+            // -----------------------------------------------------
+
+            /*
+             * Store both value and original index.
+             *
+             * This allows us to identify whether the element
+             * still belongs to the current sliding window.
+             */
+
+            maxHeap.offer(
+                    new HeapEntry(nums[currentIndex], currentIndex)
+            );
+
+            // -----------------------------------------------------
+            // 4.2 Calculate the current window's left boundary.
+            // -----------------------------------------------------
+
+            /*
+             * WHY currentIndex - k + 1?
+             *
+             * The currentIndex represents the RIGHT boundary
+             * of the current window.
+             *
+             * A window containing k elements ending at index i
+             * starts at:
+             *
+             * left = i - k + 1
+             *
+             * Example:
+             *
+             * nums = [1, 3, -1, -3, 5]
+             * k = 3
+             *
+             * currentIndex = 2
+             *
+             * Current window:
+             *
+             * [1, 3, -1]
+             *
+             * Indices:
+             *
+             * [0, 1, 2]
+             *
+             * Left boundary:
+             *
+             * 2 - 3 + 1 = 0
+             *
+             *
+             * currentIndex = 3
+             *
+             * Current window:
+             *
+             * [3, -1, -3]
+             *
+             * Indices:
+             *
+             * [1, 2, 3]
+             *
+             * Left boundary:
+             *
+             * 3 - 3 + 1 = 1
+             *
+             *
+             * DERIVATION:
+             *
+             * A window ending at index i and containing k elements:
+             *
+             * [i - k + 1, ..., i]
+             *
+             * Why +1?
+             *
+             * Because both the starting index and ending index
+             * are included.
+             *
+             * Number of elements in an inclusive range:
+             *
+             * right - left + 1 = k
+             *
+             * i - left + 1 = k
+             *
+             * left = i - k + 1
+             *
+             *
+             * WHEN TO USE THIS FORMULA:
+             *
+             * Use right - k + 1 when:
+             *
+             * 1. You know the right boundary.
+             * 2. You want to calculate the left boundary.
+             * 3. The window contains exactly k elements.
+             *
+             * Examples:
+             *
+             * Sliding window, fixed-size subarrays, etc.
+             *
+             *
+             * WHEN NOT TO USE IT:
+             *
+             * If you already know the left boundary and want
+             * to calculate the right boundary:
+             *
+             * right = left + k - 1
+             *
+             * If you are calculating a half-open range [left, right):
+             *
+             * right = left + k
+             *
+             * Because the right endpoint is excluded.
+             *
+             * Do not blindly add +1.
+             * First identify whether the boundaries are inclusive
+             * or exclusive.
+             */
+
+            int windowLeftBoundary = currentIndex - k + 1;
+
+            // -----------------------------------------------------
+            // 4.3 Remove expired elements from the heap top.
+            // -----------------------------------------------------
+
+            /*
+             * An element is expired if:
+             *
+             * element.index < windowLeftBoundary
+             *
+             * Example:
+             *
+             * Current window indices: [2, 3, 4]
+             *
+             * windowLeftBoundary = 2
+             *
+             * Any element with index:
+             *
+             * 0 or 1 -> expired
+             * 2 or greater -> still potentially valid
+             *
+             *
+             * WHY ONLY CHECK THE HEAP TOP?
+             *
+             * We only need the maximum element.
+             *
+             * If the maximum element is expired, it must be removed.
+             *
+             * If the maximum element is valid, it is the maximum
+             * among all valid elements in the heap.
+             *
+             * Other expired elements can remain inside the heap.
+             * They cannot affect the current answer unless they
+             * eventually reach the top.
+             *
+             * This technique is called LAZY DELETION.
+             */
+
+            while (!maxHeap.isEmpty()
+                    && maxHeap.peek().index() < windowLeftBoundary) {
+
+                maxHeap.poll();
+            }
+
+            // -----------------------------------------------------
+            // 4.4 Start recording answers only after the first
+            //     complete window has been formed.
+            // -----------------------------------------------------
+
+            /*
+             * Before k elements have been processed:
+             *
+             * currentIndex < k - 1
+             *
+             * The window is not yet complete.
+             *
+             * The first complete window ends at:
+             *
+             * currentIndex = k - 1
+             *
+             * At this point:
+             *
+             * windowLeftBoundary = (k - 1) - k + 1
+             *                   = 0
+             *
+             * Therefore, windowLeftBoundary >= 0 indicates
+             * that a complete window exists.
+             *
+             *
+             * WHY result[windowLeftBoundary]?
+             *
+             * Every window has a unique starting index.
+             *
+             * The first window starts at 0.
+             * The second window starts at 1.
+             * The third window starts at 2.
+             *
+             * So we can directly use the left boundary
+             * as the result array index.
+             *
+             * Number of result positions:
+             *
+             * 0 through n - k
+             *
+             * Which gives n - k + 1 answers.
+             */
+
+            if (windowLeftBoundary >= 0) {
+
+                // The heap top is the maximum valid element.
+                result[windowLeftBoundary] = maxHeap.peek().value();
+            }
+        }
+
+        // ---------------------------------------------------------
+        // STEP 5: Return the maximum of every sliding window.
+        // ---------------------------------------------------------
+
+        return result;
+    }
+
+
+    /**
+     * Demonstration.
+     */
+    public static void main(String[] args) {
+
+        int[] nums = {1, 3, -1, -3, 5, 3, 6, 7};
+
+        int k = 3;
+
+        int[] result = maxHeapApproach(nums, k);
+
+        System.out.print("Sliding Window Maximum: ");
+
+        for (int value : result) {
+            System.out.print(value + " ");
+        }
+
+        // Expected output:
+        // Sliding Window Maximum: 3 3 5 5 6 7
+    }
+}
+
+/*
+ * ================================================================
+ * FINAL COMPLEXITY ANALYSIS
+ * ================================================================
+ *
+ * Let:
+ *
+ * n = total number of array elements
+ * k = sliding window size
+ *
+ * 1. Insertion:
+ *
+ *    Every element is inserted exactly once.
+ *
+ *    n insertions * O(log n)
+ *
+ *    = O(n log n)
+ *
+ * 2. Removal:
+ *
+ *    Every element can be removed at most once.
+ *
+ *    At most n removals * O(log n)
+ *
+ *    = O(n log n)
+ *
+ * 3. Peek:
+ *
+ *    O(1) per iteration.
+ *
+ *    n * O(1) = O(n)
+ *
+ * Overall:
+ *
+ *    O(n log n) + O(n log n) + O(n)
+ *
+ *    = O(n log n)
+ *
+ *
+ * SPACE COMPLEXITY:
+ *
+ *    Result array = O(n - k + 1)
+ *                 = O(n)
+ *
+ *    PriorityQueue = O(n) in the worst case.
+ *
+ *    Total auxiliary space excluding result = O(n).
+ *
+ *    Total space including result = O(n).
+ *
+ *
+ * WHY NOT O(n log k)?
+ *
+ * Because we use lazy deletion.
+ *
+ * Expired elements are removed only when they reach the heap top.
+ *
+ * Therefore, expired elements can accumulate in the heap.
+ *
+ * The heap size is not guaranteed to stay within k.
+ *
+ * In the worst case, heap size can reach n.
+ *
+ *
+ * COMPARISON:
+ *
+ * Approach                       Time          Heap/DS Space
+ * -----------------------------------------------------------
+ * Max Heap + Lazy Deletion       O(n log n)    O(n)
+ * Max Heap + Indexed Deletion    O(n log k)    O(k)
+ * Monotonic Deque                O(n)          O(k)
+ *
+ * IMPORTANT INTERVIEW TAKEAWAY:
+ *
+ * Never assume that a data structure's size is bounded by the
+ * sliding window size just because the problem uses a window.
+ *
+ * Check whether expired elements are physically removed or
+ * merely marked as expired.
+ */
+
+
+
