@@ -923,6 +923,46 @@ class MinimumMachinesScheduling {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * ============================================================================
  * PROBLEM STATEMENT
@@ -1182,6 +1222,45 @@ class TaskScheduler {
         System.out.println("Line Sweep Solution:    " + minMachinesLineSweep(test3));
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class MinimumMachines {
 

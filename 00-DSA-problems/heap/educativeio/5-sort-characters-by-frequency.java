@@ -838,6 +838,47 @@ class SortCharactersByFrequency {
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class Solution {
 
     // A simple immutable representation of a character and its frequency.

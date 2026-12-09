@@ -756,3 +756,395 @@ class TaskScheduler {
  * 
  * ============================================================================
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.*;
+
+class Solution {
+
+    public int leastInterval(char[] tasks, int n) {
+
+        // STEP 1: Count the frequency of each task.
+        // There are only 26 possible uppercase task labels.
+        int[] freq = new int[26];
+
+        for (char task : tasks) {
+            freq[task - 'A']++;
+        }
+
+        // STEP 2: Create a Max Heap.
+        // The task with the highest remaining frequency
+        // should execute first in every cycle.
+        PriorityQueue<Integer> maxHeap =
+                new PriorityQueue<>((a, b) -> Integer.compare(b, a));
+
+        for (int f : freq) {
+            if (f > 0) {
+                maxHeap.offer(f);
+            }
+        }
+
+        int time = 0;
+
+        // STEP 3: Process tasks cycle by cycle.
+        // Every cycle contains n + 1 CPU intervals.
+        while (!maxHeap.isEmpty()) {
+
+            // Stores tasks executed in the current cycle.
+            // They cannot be reused until the next cycle.
+            List<Integer> temp = new ArrayList<>();
+
+            int cycle = n + 1;
+
+            // Execute different available tasks in this cycle.
+            while (cycle > 0 && !maxHeap.isEmpty()) {
+
+                // Select the task with maximum remaining frequency.
+                int count = maxHeap.poll();
+
+                // Execute this task once.
+                count--;
+
+                // If more occurrences remain, temporarily store them.
+                if (count > 0) {
+                    temp.add(count);
+                }
+
+                // One CPU interval has been consumed.
+                time++;
+                cycle--;
+            }
+
+            // Tasks become eligible for selection in the next cycle.
+            for (int remaining : temp) {
+                maxHeap.offer(remaining);
+            }
+
+            // If tasks are still pending, we must account for
+            // unused positions in the current cycle as idle time.
+            //
+            // If no tasks remain, we must NOT add these intervals,
+            // because the CPU can stop immediately.
+            if (!maxHeap.isEmpty()) {
+                time += cycle;
+            }
+        }
+
+        return time;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.*;
+
+class Solution {
+
+    public int leastInterval(char[] tasks, int n) {
+
+        /*
+         * STEP 1: FREQUENCY COUNTING
+         *
+         * Count how many times each task appears.
+         *
+         * Example:
+         * A, A, A, B, B, B
+         *
+         * frequency[A] = 3
+         * frequency[B] = 3
+         *
+         * There are only 26 uppercase English letters.
+         *
+         * Time: O(N)
+         * Space: O(26) = O(1)
+         */
+
+        int[] frequency = new int[26];
+
+        for (char task : tasks) {
+            frequency[task - 'A']++;
+        }
+
+
+        /*
+         * STEP 2: CREATE MAX HEAP
+         *
+         * Store the frequencies of all available tasks.
+         *
+         * Why Max Heap?
+         *
+         * We want to execute the task having the highest
+         * remaining frequency first.
+         *
+         * This is a greedy choice.
+         *
+         * Example:
+         * A = 3, B = 2, C = 1
+         *
+         * Max Heap = [3, 2, 1]
+         *
+         * poll() always returns the largest frequency.
+         *
+         * We store only frequencies because the actual
+         * task labels are not needed for calculating time.
+         *
+         * Time: O(K log K) for inserting K distinct tasks.
+         * Space: O(K)
+         */
+
+        PriorityQueue<Integer> maxHeap =
+                new PriorityQueue<>(Comparator.reverseOrder());
+
+        for (int freq : frequency) {
+
+            if (freq > 0) {
+                maxHeap.offer(freq);
+            }
+        }
+
+
+        /*
+         * STEP 3: CREATE COOLDOWN QUEUE
+         *
+         * After executing a task, it cannot be executed
+         * again until its cooldown expires.
+         *
+         * We need to remember:
+         *
+         * 1. Remaining occurrences of that task.
+         * 2. The time when that task becomes available.
+         *
+         * Example:
+         *
+         * Task A executed at time 1.
+         * n = 2.
+         *
+         * A becomes available at:
+         *
+         * 1 + 2 + 1 = 4
+         *
+         * So we store:
+         *
+         * (remaining = 2, availableAt = 4)
+         *
+         * ArrayDeque provides efficient queue operations.
+         */
+
+        record CoolingTask(int remaining, int availableAt) {}
+
+        Queue<CoolingTask> coolingQueue = new ArrayDeque<>();
+
+
+        /*
+         * STEP 4: START CPU CLOCK
+         *
+         * Every iteration represents exactly one CPU interval.
+         *
+         * Even if the CPU is idle, time still increases.
+         */
+
+        int time = 0;
+
+
+        /*
+         * STEP 5: SIMULATE SCHEDULING
+         *
+         * Continue while at least one task exists:
+         *
+         * - Either available in maxHeap.
+         * - Or waiting in coolingQueue.
+         *
+         * When both become empty, every task is completed.
+         */
+
+        while (!maxHeap.isEmpty() || !coolingQueue.isEmpty()) {
+
+            // One CPU interval passes.
+            time++;
+
+
+            /*
+             * STEP 5A: RELEASE COOLDOWN TASKS
+             *
+             * Check whether any task has completed its cooldown.
+             *
+             * If:
+             *
+             * availableAt <= time
+             *
+             * The task is ready to execute again.
+             *
+             * Move it from cooldownQueue to maxHeap.
+             *
+             * Why use while instead of if?
+             *
+             * Multiple tasks might become available at
+             * the same time.
+             */
+
+            while (!coolingQueue.isEmpty()
+                    && coolingQueue.peek().availableAt() <= time) {
+
+                CoolingTask readyTask = coolingQueue.poll();
+
+                // Task becomes available again.
+                maxHeap.offer(readyTask.remaining());
+            }
+
+
+            /*
+             * STEP 5B: EXECUTE THE MOST FREQUENT AVAILABLE TASK
+             *
+             * If Max Heap is not empty:
+             *
+             * Take the task with the highest frequency.
+             *
+             * Execute it once.
+             *
+             * Decrease its remaining frequency by one.
+             */
+
+            if (!maxHeap.isEmpty()) {
+
+                int remaining = maxHeap.poll();
+
+                remaining--;
+
+
+                /*
+                 * STEP 5C: PUT TASK INTO COOLDOWN
+                 *
+                 * If remaining > 0:
+                 *
+                 * More occurrences of this task must execute.
+                 *
+                 * However, it cannot execute immediately.
+                 *
+                 * Its next available time is:
+                 *
+                 * currentTime + n + 1
+                 *
+                 * Example:
+                 *
+                 * currentTime = 1
+                 * n = 2
+                 *
+                 * availableAt = 4
+                 *
+                 * We put it into cooldownQueue.
+                 */
+
+                if (remaining > 0) {
+
+                    coolingQueue.offer(
+                            new CoolingTask(
+                                    remaining,
+                                    time + n + 1
+                            )
+                    );
+                }
+            }
+
+            /*
+             * STEP 5D: IDLE INTERVAL
+             *
+             * If maxHeap is empty:
+             *
+             * No task is currently available.
+             *
+             * We do nothing here.
+             *
+             * But time has already been incremented.
+             *
+             * This interval represents CPU idle time.
+             *
+             * Example:
+             *
+             * Time 3:
+             * A available at 4.
+             * B available at 5.
+             *
+             * No task can execute at time 3.
+             *
+             * Therefore, the CPU remains idle.
+             */
+        }
+
+
+        /*
+         * STEP 6: RETURN TOTAL TIME
+         *
+         * Both data structures are empty.
+         *
+         * All tasks have been executed.
+         *
+         * The time variable includes:
+         *
+         * - Actual task execution intervals.
+         * - Idle intervals.
+         *
+         * Therefore, time is our answer.
+         */
+
+        return time;
+    }
+}
+
