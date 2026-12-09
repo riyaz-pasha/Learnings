@@ -226,6 +226,47 @@ class LeastNumberOfUniqueIntegers {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class Solution {
 
     public int findLeastNumOfUniqueInts(int[] arr, int k) {
@@ -320,6 +361,43 @@ class Solution {
         return uniqueCount;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class Solution {
