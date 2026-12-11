@@ -1,3 +1,321 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Minimum Cost to Cut a Stick (LeetCode 1547)
+ * Given a wooden stick of length `n` units (labelled from 0 to `n`) and an 
+ * integer array `cuts` where `cuts[i]` denotes a position to perform a cut.
+ * 
+ * You can perform the cuts in any order. The cost of a cut is the length of 
+ * the stick segment currently being cut. Return the minimum total cost of all 
+ * cuts.
+ * 
+ * Constraints:
+ * 2 <= n <= 10^6
+ * 1 <= cuts.length <= min(n - 1, 100)
+ * 1 <= cuts[i] <= n - 1
+ * All integers in `cuts` are distinct.
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this is a classic **Interval DP** problem (in the 
+ * same family as Matrix Chain Multiplication and Burst Balloons).
+ * 
+ * Q: "Can I define my DP state using the actual stick coordinates `dp[start][end]` 
+ *     where `0 <= start < end <= n`?"
+ * A: NO! This is the #1 constraint trap. `n` can be up to `10^6`, so an `n x n` 
+ *    DP table would require `10^12` entries (instant MLE/TLE).
+ *    Instead, notice that `cuts.length <= 100`! We ONLY care about the cut 
+ *    positions plus the two endpoints `0` and `n`.
+ * 
+ * CRITICAL SENIOR INSIGHT - COORDINATE COMPRESSION + SORTING:
+ * "If we create a sorted array `padded = [0, ...sorted(cuts)..., n]` of size 
+ * `m = cuts.length + 2` (at most 102), every valid stick segment that can ever 
+ * exist during the cutting process is uniquely defined by two INDICES `(left, right)` 
+ * in `padded`! This collapses the state space from O(N^2) down to O(C^2), 
+ * where C <= 100."
+ * 
+ * Q: "Why doesn't a Greedy strategy (e.g., always cut closest to the midpoint) 
+ *     work?"
+ * A: Cutting near the middle balances the immediate split, but if the remaining 
+ *    cuts are heavily skewed to one side, you end up repeatedly paying to cut 
+ *    long asymmetric segments. You must evaluate every possible first cut `k` 
+ *    in the interval.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Define `dp[left][right]` as the minimum cost to perform all required cuts 
+ * strictly inside the stick segment `[padded[left], padded[right]]`.
+ * 
+ * - BASE CASE: If `right - left <= 1`, there are NO cut positions strictly 
+ *   between `left` and `right`. Cost = 0.
+ * 
+ * - RECURRENCE: If there are cuts between `left` and `right`, we MUST pick 
+ *   some cut `k` (`left < k < right`) to perform FIRST on this segment.
+ *   Performing cut `k` costs the current stick length: `padded[right] - padded[left]`,
+ *   and splits the stick into two independent subproblems: `(left, k)` and `(k, right)`.
+ * 
+ *   `dp[left][right] = (padded[right] - padded[left]) 
+ *                      + min_{left < k < right} (dp[left][k] + dp[k][right])`"
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING
+ * ----------------------------------------------------------------------------
+ * Example: n = 7, cuts = [1, 3, 4, 5]
+ * Padded & Sorted: padded = [0, 1, 3, 4, 5, 7]  (indices 0..5)
+ * 
+ * Interval length = 2 (1 cut inside):
+ *   (0, 2) [0..3], cut at 1 -> cost = (3 - 0) + 0 + 0 = 3
+ *   (1, 3) [1..4], cut at 3 -> cost = (4 - 1) + 0 + 0 = 3
+ *   (2, 4) [3..5], cut at 4 -> cost = (5 - 3) + 0 + 0 = 2
+ *   (3, 5) [4..7], cut at 5 -> cost = (7 - 4) + 0 + 0 = 3
+ * 
+ * Interval length = 3 (2 cuts inside):
+ *   (0, 3) [0..4]: min(k=1: 0 + dp[1][3]=3, k=2: dp[0][2]=3 + 0) + 4 = 7
+ *   (1, 4) [1..5]: min(k=2: 0 + dp[2][4]=2, k=3: dp[1][3]=3 + 0) + 4 = 6
+ *   (2, 5) [3..7]: min(k=3: 0 + dp[3][5]=3, k=4: dp[2][4]=2 + 0) + 4 = 6
+ * 
+ * Continuing up to Interval length = 5 -> (0, 5) [0..7]:
+ *   Best first cut is k=2 (position 3):
+ *   cost = (7 - 0) + dp[0][2] (3) + dp[2][5] (6) = 7 + 3 + 6 = 16!
+ */
+public class MinimumCostToCutAStick {
+
+    /**
+     * Helper: Build the padded, sorted array `[0, ...sorted(cuts)..., n]`.
+     */
+    private int[] buildPaddedCuts(int n, int[] cuts) {
+        int m = cuts.length + 2;
+        int[] padded = new int[m];
+        padded[0] = 0;
+        padded[m - 1] = n;
+        System.arraycopy(cuts, 0, padded, 1, cuts.length);
+        Arrays.sort(padded);
+        return padded;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: For a stick segment `(left, right)`, try every possible first cut 
+     * `k` strictly between `left` and `right`, and recursively solve the two 
+     * resulting sub-sticks.
+     * 
+     * Time Complexity: O(C!) / Exponential - Re-evaluates the same intervals repeatedly.
+     * Space Complexity: O(C) - Maximum recursion stack depth.
+     */
+    public int minCostRecursive(int n, int[] cuts) {
+        int[] padded = buildPaddedCuts(n, cuts);
+        return solveRecursive(padded, 0, padded.length - 1);
+    }
+
+    private int solveRecursive(int[] padded, int left, int right) {
+        // BASE CASE: No cut exists strictly between `left` and `right`.
+        if (right - left <= 1) {
+            return 0;
+        }
+
+        int stickLength = padded[right] - padded[left];
+        int minSubCost = Integer.MAX_VALUE;
+
+        // Try every valid cut `k` as the FIRST cut in this segment
+        for (int k = left + 1; k < right; k++) {
+            int subCost = solveRecursive(padded, left, k)
+                        + solveRecursive(padded, k, right);
+            minSubCost = Math.min(minSubCost, subCost);
+        }
+
+        return stickLength + minSubCost;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the minimum cost for each interval `(left, right)` in a 2D 
+     * array of size `m x m` where `m = cuts.length + 2`.
+     * 
+     * Time Complexity: O(C^3) - O(C^2) states, each iterating up to O(C) split points.
+     * Space Complexity: O(C^2) - For the memo table + O(C) recursion stack.
+     */
+    public int minCostMemo(int n, int[] cuts) {
+        int[] padded = buildPaddedCuts(n, cuts);
+        int m = padded.length;
+
+        int[][] memo = new int[m][m];
+        for (int[] row : memo) Arrays.fill(row, -1);
+
+        return solveMemo(padded, 0, m - 1, memo);
+    }
+
+    private int solveMemo(int[] padded, int left, int right, int[][] memo) {
+        if (right - left <= 1) return 0;
+
+        if (memo[left][right] != -1) {
+            return memo[left][right];
+        }
+
+        int stickLength = padded[right] - padded[left];
+        int minSubCost = Integer.MAX_VALUE;
+
+        for (int k = left + 1; k < right; k++) {
+            int subCost = solveMemo(padded, left, k, memo)
+                        + solveMemo(padded, k, right, memo);
+            minSubCost = Math.min(minSubCost, subCost);
+        }
+
+        memo[left][right] = stickLength + minSubCost;
+        return memo[left][right];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Interval DP Tabulation) - L4/L5 Target
+     * ========================================================================
+     * Idea: Build `dp[left][right]` strictly in increasing order of interval 
+     * length `len = right - left` (from `len = 2` up to `m - 1`).
+     * 
+     * Because `left < k < right` guarantees both `(left, k)` and `(k, right)` 
+     * have strictly smaller lengths than `(left, right)`, all subproblems are 
+     * guaranteed to be finalized before they are read.
+     * 
+     * Time Complexity: O(C^3) - For C = 100, ~1.6 * 10^5 iterations (trivial).
+     * Space Complexity: O(C^2) - 102 x 102 int matrix (~40 KB).
+     */
+    public int minCostTabulation(int n, int[] cuts) {
+        int[] padded = buildPaddedCuts(n, cuts);
+        int m = padded.length;
+
+        // dp[left][right] = min cost to perform all cuts strictly between left and right.
+        // Intervals of length 0 or 1 are already 0 by default in Java.
+        int[][] dp = new int[m][m];
+
+        // Outer loop: interval length (number of index steps between left and right)
+        for (int len = 2; len < m; len++) {
+            for (int left = 0; left + len < m; left++) {
+                int right = left + len;
+                int stickLength = padded[right] - padded[left];
+                int minSubCost = Integer.MAX_VALUE;
+
+                // Evaluate every possible first cut `k` inside (left, right)
+                for (int k = left + 1; k < right; k++) {
+                    minSubCost = Math.min(minSubCost, dp[left][k] + dp[k][right]);
+                }
+
+                dp[left][right] = stickLength + minSubCost;
+            }
+        }
+
+        return dp[0][m - 1];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Note on Space Optimization & Knuth's Optimization (L5 Bonus)
+     * ========================================================================
+     * 1. Why NO 1D Space Optimization?
+     *    To compute `dp[left][right]`, we need `dp[left][k]` (same row, earlier 
+     *    columns) AND `dp[k][right]` (various lower rows, same column). Because 
+     *    dependencies span arbitrary rows and columns, O(C^2) space is required.
+     * 
+     * 2. L5 Bonus — Knuth's Optimization (O(C^3) -> O(C^2) Time):
+     *    If an interviewer asks "Can we beat O(C^3) when C = 3000?", the answer 
+     *    is YES! Because the cost function `cost(left, right) = padded[right] - padded[left]` 
+     *    satisfies the **Quadrangle Inequality** and **Monotonicity**, the optimal 
+     *    split point `opt[left][right]` is monotonic:
+     *        `opt[left][right - 1] <= opt[left][right] <= opt[left + 1][right]`
+     *    Restricting `k` to this bounded range amortizes the inner loop to O(1) 
+     *    per state, dropping total time complexity from O(C^3) to O(C^2)!
+     */
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new MinimumCostToCutAStick();
+
+        record TestCase(int n, int[] cuts, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(7, new int[]{1, 3, 4, 5}, 16),
+            new TestCase(9, new int[]{5, 6, 1, 4, 2}, 22),
+            new TestCase(10, new int[]{5}, 10),              // Single cut
+            new TestCase(20, new int[]{1, 14, 18, 6, 17, 8, 10, 4, 13, 16, 7}, 71)
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("n = " + tc.n + " | cuts = " + Arrays.toString(tc.cuts));
+            System.out.println("Expected: " + tc.expected);
+
+            if (tc.cuts.length <= 8) {
+                System.out.println("Recursive (Brute) : " + solver.minCostRecursive(tc.n, tc.cuts));
+            } else {
+                System.out.println("Recursive (Brute) : Skipped (Too slow for C > 8)");
+            }
+
+            System.out.println("Memoization       : " + solver.minCostMemo(tc.n, tc.cuts));
+            System.out.println("Tabulation 2D     : " + solver.minCostTabulation(tc.n, tc.cuts));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * MINIMUM COST TO CUT A STICK - COMPREHENSIVE ANALYSIS
  * =====================================================
@@ -563,6 +881,49 @@ class MinimumCostToCutStick {
  * 
  * All use the "interval DP" pattern where we try each possible split point.
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class MinCostSolution {

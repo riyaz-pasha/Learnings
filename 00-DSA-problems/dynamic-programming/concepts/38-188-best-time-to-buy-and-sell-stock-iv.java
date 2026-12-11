@@ -1,3 +1,332 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Best Time to Buy and Sell Stock IV (LeetCode 188)
+ * You are given an integer array `prices` where `prices[i]` is the price of a 
+ * given stock on the ith day, and an integer `k`.
+ * 
+ * Find the maximum profit you can achieve. You may complete AT MOST `k` 
+ * transactions. You may not engage in multiple transactions simultaneously 
+ * (you must sell the stock before you buy again).
+ * 
+ * Constraints:
+ * 1 <= k <= 100
+ * 1 <= prices.length <= 1000
+ * 0 <= prices[i] <= 1000
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem is the generalization of Stock III (where 
+ * k = 2). The key differentiator at a senior level is catching the hidden 
+ * degenerate case for large `k`.
+ * 
+ * Q: "What if `k` is huge—for example, k = 1,000,000,000 while prices.length = 1000?"
+ * A: CRITICAL SENIOR INSIGHT (The `k >= n / 2` Short-Circuit):
+ *    Every profitable transaction requires at least 2 distinct days (one day to 
+ *    buy, a later day to sell). Therefore, across `n` days, you can NEVER make 
+ *    more than `n / 2` useful transactions.
+ *    If `k >= n / 2`, the transaction limit is effectively INFINITE. We should 
+ *    immediately bypass DP allocation and run the O(N) time, O(1) space Greedy 
+ *    algorithm from Stock II! This protects against both TLE and MLE if an 
+ *    interviewer removes the `k <= 100` constraint.
+ * 
+ * Q: "Can `k` be 0 or `prices.length` be less than 2?"
+ * A: Even though constraints say `>= 1`, defending against `k == 0` or `n < 2` 
+ *    at the top of the method is good defensive engineering.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "This is the exact same state machine as Stock III, just parameterized by `k` 
+ * instead of hardcoding 2:
+ * 
+ * State: `(day, remainingTx, holding)`
+ *  - `holding == 0`: We can SKIP, or BUY (`-prices[day]`) -> `holding = 1`.
+ *  - `holding == 1`: We can SKIP, or SELL (`+prices[day]`) -> `holding = 0`, 
+ *    `remainingTx - 1`.
+ * 
+ * For our space-optimized solution, instead of 4 scalar variables (`buy1`, 
+ * `sell1`, `buy2`, `sell2`), we generalize them into two 1D arrays of size 
+ * `k + 1`: `buy[t]` and `sell[t]` for `t = 1..k`."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Space-Optimized `buy[]` & `sell[]`)
+ * ----------------------------------------------------------------------------
+ * Example: k = 2, prices = [3, 2, 6, 5, 0, 3]
+ * 
+ * Transitions for each price, for t = 1..k:
+ *   buy[t]  = max(buy[t],  sell[t - 1] - price)
+ *   sell[t] = max(sell[t], buy[t] + price)
+ * 
+ * Init: buy = [MIN, MIN, MIN], sell = [0, 0, 0]
+ * 
+ * Day 0 (p=3):
+ *   t=1: buy[1] = -3, sell[1] = 0
+ *   t=2: buy[2] = -3, sell[2] = 0
+ * Day 1 (p=2):
+ *   t=1: buy[1] = -2, sell[1] = 0
+ *   t=2: buy[2] = -2, sell[2] = 0
+ * Day 2 (p=6):
+ *   t=1: buy[1] = -2, sell[1] = 4   (bought at 2, sold at 6)
+ *   t=2: buy[2] = -2, sell[2] = 4
+ * Day 3 (p=5):
+ *   t=1: buy[1] = -2, sell[1] = 4
+ *   t=2: buy[2] = -1, sell[2] = 4   (reinvested sell[1]=4 to buy at 5 -> -1)
+ * Day 4 (p=0):
+ *   t=1: buy[1] =  0, sell[1] = 4
+ *   t=2: buy[2] =  4, sell[2] = 4   (reinvested sell[1]=4 to buy at 0 -> +4)
+ * Day 5 (p=3):
+ *   t=1: buy[1] =  0, sell[1] = 4
+ *   t=2: buy[2] =  4, sell[2] = 7   (sold 2nd stock at 3 -> 4 + 3 = 7)
+ * 
+ * Final Answer: `sell[2]` = 7.
+ */
+public class BestTimeToBuyAndSellStockIV {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Branch into Skip vs. Act on every day, decrementing `k` on each sell.
+     * 
+     * Time Complexity: O(2^N) - Exponential branching per day.
+     * Space Complexity: O(N) - Maximum depth of the recursion stack.
+     */
+    public int maxProfitRecursive(int k, int[] prices) {
+        if (prices == null || prices.length < 2 || k <= 0) return 0;
+        return solveRecursive(prices, 0, k, 0);
+    }
+
+    private int solveRecursive(int[] prices, int day, int remainingTx, int holding) {
+        // BASE CASE: Out of days OR out of allowed transactions.
+        if (day == prices.length || remainingTx == 0) {
+            return 0;
+        }
+
+        // Universe 1: Do nothing today.
+        int skip = solveRecursive(prices, day + 1, remainingTx, holding);
+
+        // Universe 2: Buy (if not holding) or Sell (if holding).
+        int act;
+        if (holding == 0) {
+            act = -prices[day] + solveRecursive(prices, day + 1, remainingTx, 1);
+        } else {
+            act = prices[day] + solveRecursive(prices, day + 1, remainingTx - 1, 0);
+        }
+
+        return Math.max(skip, act);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache `(day, remainingTx, holding)` in a 3D array.
+     * 
+     * Time Complexity: O(N * K)
+     * Space Complexity: O(N * K) for memo + O(N) recursion stack.
+     */
+    public int maxProfitMemo(int k, int[] prices) {
+        if (prices == null || prices.length < 2 || k <= 0) return 0;
+        if (k >= prices.length / 2) return maxProfitUnlimited(prices);
+
+        int n = prices.length;
+        int[][][] memo = new int[n][k + 1][2];
+        for (int[][] dayGrid : memo) {
+            for (int[] txRow : dayGrid) {
+                Arrays.fill(txRow, Integer.MIN_VALUE);
+            }
+        }
+
+        return solveMemo(prices, 0, k, 0, memo);
+    }
+
+    private int solveMemo(int[] prices, int day, int remainingTx, int holding, int[][][] memo) {
+        if (day == prices.length || remainingTx == 0) return 0;
+
+        if (memo[day][remainingTx][holding] != Integer.MIN_VALUE) {
+            return memo[day][remainingTx][holding];
+        }
+
+        int skip = solveMemo(prices, day + 1, remainingTx, holding, memo);
+        int act = (holding == 0)
+                ? -prices[day] + solveMemo(prices, day + 1, remainingTx, 1, memo)
+                : prices[day] + solveMemo(prices, day + 1, remainingTx - 1, 0, memo);
+
+        memo[day][remainingTx][holding] = Math.max(skip, act);
+        return memo[day][remainingTx][holding];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 3D)
+     * ========================================================================
+     * Idea: Direct iterative translation of Memoization.
+     * `dp[day][t][holding]` = max profit from `day` to end with `t` transactions 
+     * remaining and current `holding` state.
+     * 
+     * Time Complexity: O(N * K)
+     * Space Complexity: O(N * K)
+     */
+    public int maxProfitTabulation(int k, int[] prices) {
+        if (prices == null || prices.length < 2 || k <= 0) return 0;
+        if (k >= prices.length / 2) return maxProfitUnlimited(prices);
+
+        int n = prices.length;
+        int[][][] dp = new int[n + 1][k + 1][2];
+
+        for (int day = n - 1; day >= 0; day--) {
+            for (int t = 1; t <= k; t++) {
+                // Not holding: Skip OR Buy
+                dp[day][t][0] = Math.max(
+                    dp[day + 1][t][0],
+                    -prices[day] + dp[day + 1][t][1]
+                );
+
+                // Holding: Skip OR Sell (uses 1 transaction)
+                dp[day][t][1] = Math.max(
+                    dp[day + 1][t][1],
+                    prices[day] + dp[day + 1][t - 1][0]
+                );
+            }
+        }
+
+        return dp[0][k][0];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized DP + Greedy Short-Circuit (L4/L5 Target)
+     * ========================================================================
+     * Idea: Generalize Stock III's 4 variables into two 1D arrays of size `k + 1`:
+     *   - `buy[t]`:  Max profit after the t-th buy.
+     *   - `sell[t]`: Max profit after the t-th sell.
+     * 
+     * Combined with the `k >= n / 2` Greedy short-circuit, this guarantees 
+     * optimal time and space across all possible inputs.
+     * 
+     * Time Complexity: O(N * min(K, N / 2)) -> O(N) when K >= N / 2.
+     * Space Complexity: O(min(K, N / 2)) -> O(1) when K >= N / 2.
+     */
+    public int maxProfitSpaceOptimized(int k, int[] prices) {
+        if (prices == null || prices.length < 2 || k <= 0) return 0;
+
+        // SENIOR OPTIMIZATION: Unlimited transactions short-circuit
+        if (k >= prices.length / 2) {
+            return maxProfitUnlimited(prices);
+        }
+
+        int[] buy = new int[k + 1];
+        int[] sell = new int[k + 1];
+        Arrays.fill(buy, Integer.MIN_VALUE);
+
+        for (int price : prices) {
+            for (int t = 1; t <= k; t++) {
+                // Start t-th transaction by reinvesting profit from (t - 1)-th sell
+                buy[t] = Math.max(buy[t], sell[t - 1] - price);
+                // Complete t-th transaction by selling at today's price
+                sell[t] = Math.max(sell[t], buy[t] + price);
+            }
+        }
+
+        return sell[k];
+    }
+
+    /**
+     * Helper: Stock II Greedy solution for when k >= n / 2 (unlimited transactions).
+     */
+    private int maxProfitUnlimited(int[] prices) {
+        int totalProfit = 0;
+        for (int i = 1; i < prices.length; i++) {
+            if (prices[i] > prices[i - 1]) {
+                totalProfit += prices[i] - prices[i - 1];
+            }
+        }
+        return totalProfit;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BestTimeToBuyAndSellStockIV();
+
+        record TestCase(int k, int[] prices, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(2, new int[]{2, 4, 1}, 2),
+            new TestCase(2, new int[]{3, 2, 6, 5, 0, 3}, 7),
+            new TestCase(100, new int[]{1, 2, 3, 4, 5}, 4),       // Triggers k >= n/2 Greedy short-circuit
+            new TestCase(3, new int[]{7, 6, 4, 3, 1}, 0)          // Monotonically decreasing
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("k = " + tc.k + " | Prices: " + Arrays.toString(tc.prices));
+            System.out.println("Expected: " + tc.expected);
+
+            System.out.println("Recursive (Brute) : " + solver.maxProfitRecursive(tc.k, tc.prices));
+            System.out.println("Memoization       : " + solver.maxProfitMemo(tc.k, tc.prices));
+            System.out.println("Tabulation 3D     : " + solver.maxProfitTabulation(tc.k, tc.prices));
+            System.out.println("Space Optimized   : " + solver.maxProfitSpaceOptimized(tc.k, tc.prices));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BEST TIME TO BUY AND SELL STOCK IV - At Most k Transactions
  * 

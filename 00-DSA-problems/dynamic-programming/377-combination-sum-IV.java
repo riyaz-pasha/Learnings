@@ -1,5 +1,295 @@
 import java.util.Arrays;
 
+public class CombinationSumIV {
+
+    /*
+     * LeetCode 377: Combination Sum IV
+     *
+     * Given distinct positive integers nums and target,
+     * count the number of ordered sequences whose sum equals target.
+     *
+     * IMPORTANT:
+     * [1, 2] and [2, 1] are considered different sequences.
+     *
+     * Approaches:
+     * 1. Pure Recursion
+     * 2. Top-Down DP (Memoization)
+     * 3. Bottom-Up DP (Tabulation)
+     *
+     * Time Complexity:
+     *   Recursion: Exponential
+     *   Memoization: O(target * nums.length)
+     *   Tabulation: O(target * nums.length)
+     *
+     * Space Complexity:
+     *   Recursion: O(target) stack in the worst case
+     *   Memoization: O(target) cache + recursion stack
+     *   Tabulation: O(target)
+     */
+
+    // ============================================================
+    // APPROACH 1: PURE RECURSION
+    // ============================================================
+
+    public static int combinationSum4Recursion(int[] nums, int target) {
+
+        return countWaysRecursive(nums, target);
+    }
+
+    /*
+     * State:
+     *
+     * countWaysRecursive(remainingTarget)
+     *
+     * Returns the number of ordered sequences that sum to
+     * remainingTarget.
+     *
+     * At each recursive step, we choose the NEXT number in
+     * the sequence.
+     *
+     * Because we can choose any number at every step,
+     * different orderings are naturally counted separately.
+     */
+
+    private static int countWaysRecursive(int[] nums, int remainingTarget) {
+
+        // Base case:
+        // There is exactly one way to construct sum 0:
+        // choose nothing (the empty sequence).
+        //
+        // This contributes one valid way when the previous
+        // choices have exactly reached the target.
+        if (remainingTarget == 0) {
+            return 1;
+        }
+
+        // We cannot construct a negative remaining sum because
+        // all nums values are positive.
+        if (remainingTarget < 0) {
+            return 0;
+        }
+
+        int totalWays = 0;
+
+        // Try every number as the next element of the sequence.
+        for (int num : nums) {
+
+            // Choose num and recursively construct the remaining sum.
+            //
+            // Example:
+            // remainingTarget = 4, num = 1
+            // We need to construct the remaining sum 3.
+            totalWays += countWaysRecursive(nums, remainingTarget - num);
+        }
+
+        return totalWays;
+    }
+
+
+    // ============================================================
+    // APPROACH 2: TOP-DOWN DP (MEMOIZATION)
+    // ============================================================
+
+    public static int combinationSum4Memoization(int[] nums, int target) {
+
+        // memo[sum] stores the number of ways to construct sum.
+        //
+        // -1 means the state has not yet been calculated.
+        int[] memo = new int[target + 1];
+
+        Arrays.fill(memo, -1);
+
+        // There is one way to construct sum 0: the empty sequence.
+        memo[0] = 1;
+
+        return countWaysMemoized(nums, target, memo);
+    }
+
+    private static int countWaysMemoized(
+            int[] nums,
+            int remainingTarget,
+            int[] memo) {
+
+        // We have reached the target exactly.
+        if (remainingTarget == 0) {
+            return 1;
+        }
+
+        // Positive numbers cannot construct a negative sum.
+        if (remainingTarget < 0) {
+            return 0;
+        }
+
+        // If this state has already been calculated,
+        // return the cached result instead of recalculating it.
+        if (memo[remainingTarget] != -1) {
+            return memo[remainingTarget];
+        }
+
+        int totalWays = 0;
+
+        // Try each possible next number in the sequence.
+        for (int num : nums) {
+
+            // Count the sequences that complete the remaining sum.
+            totalWays += countWaysMemoized(
+                    nums,
+                    remainingTarget - num,
+                    memo
+            );
+        }
+
+        // Store the result so this remainingTarget is solved once.
+        memo[remainingTarget] = totalWays;
+
+        return totalWays;
+    }
+
+
+    // ============================================================
+    // APPROACH 3: BOTTOM-UP DP (TABULATION)
+    // ============================================================
+
+    public static int combinationSum4Tabulation(int[] nums, int target) {
+
+        /*
+         * dp[sum] represents:
+         *
+         * The number of ORDERED sequences that sum to 'sum'.
+         *
+         * We calculate dp[0], dp[1], dp[2] ... dp[target].
+         */
+
+        int[] dp = new int[target + 1];
+
+        // One way to construct sum 0:
+        // choose no numbers.
+        dp[0] = 1;
+
+        // Outer loop: choose the sum that we are currently solving.
+        //
+        // We solve smaller sums first because dp[sum - num]
+        // must already be calculated.
+        for (int sum = 1; sum <= target; sum++) {
+
+            // Inner loop: try every possible LAST number
+            // of a sequence whose total is 'sum'.
+            for (int num : nums) {
+
+                // We cannot use num if it is larger than sum.
+                if (num <= sum) {
+
+                    /*
+                     * Suppose:
+                     * sum = 4
+                     * num = 2
+                     *
+                     * Every sequence that constructs sum 2 can
+                     * be extended by appending 2 to construct sum 4.
+                     *
+                     * dp[2] = 2:
+                     *   [1, 1]
+                     *   [2]
+                     *
+                     * Append 2:
+                     *   [1, 1, 2]
+                     *   [2, 2]
+                     *
+                     * These are two distinct sequences.
+                     *
+                     * Therefore:
+                     * dp[4] += dp[2]
+                     */
+                    dp[sum] += dp[sum - num];
+                }
+            }
+        }
+
+        return dp[target];
+    }
+
+
+    // ============================================================
+    // MAIN METHOD
+    // ============================================================
+
+    public static void main(String[] args) {
+
+        int[] nums = {1, 2, 3};
+        int target = 4;
+
+        System.out.println(
+                "Recursion: " +
+                combinationSum4Recursion(nums, target)
+        );
+
+        System.out.println(
+                "Memoization: " +
+                combinationSum4Memoization(nums, target)
+        );
+
+        System.out.println(
+                "Tabulation: " +
+                combinationSum4Tabulation(nums, target)
+        );
+
+        // Expected output:
+        //
+        // Recursion: 7
+        // Memoization: 7
+        // Tabulation: 7
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Arrays;
+
 // Given an array of distinct integers nums and a target integer target, 
 // return the number of possible combinations that add up to target.
 

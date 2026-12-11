@@ -1,3 +1,332 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Best Time to Buy and Sell Stock II (LeetCode 122)
+ * You are given an integer array `prices` where `prices[i]` is the price of a 
+ * given stock on the ith day.
+ * 
+ * On each day, you may decide to buy and/or sell the stock. You can only hold 
+ * at most one share of the stock at any time. However, you can buy it then 
+ * immediately sell it on the same day.
+ * Return the maximum profit you can achieve.
+ * 
+ * Constraints:
+ * 1 <= prices.length <= 3 * 10^4
+ * 0 <= prices[i] <= 10^4
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem is a classic bridge between Greedy 
+ * algorithms and State Machine Dynamic Programming.
+ * 
+ * Q: "Can the total profit overflow a 32-bit signed integer?"
+ * A: With N = 30,000 and max price = 10,000, the theoretical upper bound is 
+ *    roughly 15,000 transactions * 10,000 = 1.5 * 10^8. This safely fits 
+ *    within a standard `int` (up to ~2.14 * 10^9).
+ * 
+ * Q: "Why bother with State Machine DP if a 3-line Greedy solution exists?"
+ * A: CRITICAL SENIOR INSIGHT: The Greedy solution works ONLY because there are 
+ *    no transaction fees, no cooldown periods, and unlimited transactions. 
+ *    In an interview, this problem is almost always a warm-up for harder 
+ *    follow-ups (LC 309 Cooldown, LC 714 Transaction Fee, LC 188 At Most K 
+ *    Transactions). Presenting the O(1) State Machine DP alongside the Greedy 
+ *    approach proves you have a unified mental model that scales to the entire 
+ *    stock-trading problem family.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "At the end of any day `i`, I can only exist in one of two states:
+ *  - State 0 (NOT HOLDING): I do not own a share. I can either do nothing, or 
+ *    BUY today (paying `prices[i]`) and transition to State 1.
+ *  - State 1 (HOLDING): I currently own a share. I can either do nothing, or 
+ *    SELL today (gaining `prices[i]`) and transition to State 0.
+ * 
+ * Because we want the maximum profit starting from day 0 in State 0, and 
+ * multiple buy/sell sequences land on the same `(day, state)` pair, this 
+ * maps directly to a 2-state DP."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING
+ * ----------------------------------------------------------------------------
+ * Example: prices = [7, 1, 5, 3, 6, 4]
+ * 
+ * State Machine Trace (Space-Optimized DP):
+ * `notHold` = max profit at end of day without a stock
+ * `hold`    = max profit at end of day while holding a stock
+ * 
+ * Day 0 (price = 7):
+ *   notHold = 0
+ *   hold    = -7 (bought at 7)
+ * 
+ * Day 1 (price = 1):
+ *   notHold = max(0, -7 + 1) = 0
+ *   hold    = max(-7, 0 - 1) = -1 (better to buy at 1 than 7)
+ * 
+ * Day 2 (price = 5):
+ *   notHold = max(0, -1 + 5) = 4  (sold at 5 -> profit 4)
+ *   hold    = max(-1, 0 - 5) = -1
+ * 
+ * Day 3 (price = 3):
+ *   notHold = max(4, -1 + 3) = 4
+ *   hold    = max(-1, 4 - 3) = 1  (bought at 3 using our profit of 4 -> net +1)
+ * 
+ * Day 4 (price = 6):
+ *   notHold = max(4, 1 + 6)  = 7  (sold at 6 -> profit 7)
+ *   hold    = max(1, 4 - 6)  = 1
+ * 
+ * Day 5 (price = 4):
+ *   notHold = max(7, 1 + 4)  = 7
+ *   hold    = max(1, 7 - 4)  = 3
+ * 
+ * Final Answer: `notHold` = 7.
+ */
+public class BestTimeToBuyAndSellStockII {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: On every day, branch into two universes: take action (buy/sell) 
+     * or skip the day.
+     * 
+     * Time Complexity: O(2^N) - 2 choices per day.
+     * Space Complexity: O(N) - Maximum depth of the recursion stack.
+     */
+    public int maxProfitRecursive(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+        return solveRecursive(prices, 0, 0);
+    }
+
+    private int solveRecursive(int[] prices, int day, int holding) {
+        // BASE CASE REASONING:
+        // No days left to trade. Whether we are holding a stock or not, 
+        // we cannot extract any further profit.
+        if (day == prices.length) {
+            return 0;
+        }
+
+        // Universe 1: Do nothing today, carry our current state to tomorrow.
+        int skip = solveRecursive(prices, day + 1, holding);
+
+        // Universe 2: Take action based on our current state.
+        int act;
+        if (holding == 0) {
+            // We don't hold a stock -> We can BUY today (subtract price).
+            act = -prices[day] + solveRecursive(prices, day + 1, 1);
+        } else {
+            // We hold a stock -> We can SELL today (add price).
+            act = prices[day] + solveRecursive(prices, day + 1, 0);
+        }
+
+        return Math.max(skip, act);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the maximum profit from `(day, holding)` so each state is 
+     * computed at most once.
+     * 
+     * Time Complexity: O(N * 2) = O(N)
+     * Space Complexity: O(N * 2) for memo table + O(N) recursion stack.
+     */
+    public int maxProfitMemo(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+        
+        int[][] memo = new int[prices.length][2];
+        for (int[] row : memo) Arrays.fill(row, Integer.MIN_VALUE);
+        
+        return solveMemo(prices, 0, 0, memo);
+    }
+
+    private int solveMemo(int[] prices, int day, int holding, int[][] memo) {
+        if (day == prices.length) return 0;
+
+        if (memo[day][holding] != Integer.MIN_VALUE) {
+            return memo[day][holding];
+        }
+
+        int skip = solveMemo(prices, day + 1, holding, memo);
+        int act = (holding == 0)
+                ? -prices[day] + solveMemo(prices, day + 1, 1, memo)
+                : prices[day] + solveMemo(prices, day + 1, 0, memo);
+
+        memo[day][holding] = Math.max(skip, act);
+        return memo[day][holding];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 2D - State Machine)
+     * ========================================================================
+     * Idea: `dp[i][0]` = max profit at the end of day `i` while NOT holding.
+     *       `dp[i][1]` = max profit at the end of day `i` while HOLDING.
+     * 
+     * Time Complexity: O(N)
+     * Space Complexity: O(N)
+     */
+    public int maxProfitTabulation(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int n = prices.length;
+        int[][] dp = new int[n][2];
+
+        // BASE CASE REASONING (Day 0):
+        // Not holding on Day 0 means we did nothing -> profit is 0.
+        // Holding on Day 0 means we bought the stock -> profit is -prices[0].
+        dp[0][0] = 0;
+        dp[0][1] = -prices[0];
+
+        for (int i = 1; i < n; i++) {
+            // To end day `i` NOT holding:
+            // Either we were already not holding yesterday, OR we held yesterday and sold today.
+            dp[i][0] = Math.max(dp[i - 1][0], dp[i - 1][1] + prices[i]);
+
+            // To end day `i` HOLDING:
+            // Either we were already holding yesterday, OR we were not holding yesterday and bought today.
+            dp[i][1] = Math.max(dp[i - 1][1], dp[i - 1][0] - prices[i]);
+        }
+
+        // Optimal final state is always NOT holding a stock at the end.
+        return dp[n - 1][0];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized State Machine DP (L4/L5 Target)
+     * ========================================================================
+     * Idea: Day `i` ONLY depends on Day `i - 1`. We collapse the `N x 2` table 
+     * into two scalar variables: `notHold` and `hold`.
+     * 
+     * Time Complexity: O(N)
+     * Space Complexity: O(1)
+     */
+    public int maxProfitSpaceOptimized(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int notHold = 0;
+        int hold = -prices[0];
+
+        for (int i = 1; i < prices.length; i++) {
+            int prevNotHold = notHold;
+            notHold = Math.max(notHold, hold + prices[i]);
+            hold = Math.max(hold, prevNotHold - prices[i]);
+        }
+
+        return notHold;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 5: Greedy (Adjacent Profit Harvesting)
+     * ========================================================================
+     * Idea: Mathematically, any upward trend `a < b < c` yields the exact same 
+     * profit whether you buy at `a` and sell at `c` (`c - a`), OR buy at `a`, 
+     * sell at `b`, re-buy at `b`, and sell at `c` (`(b - a) + (c - b)`).
+     * 
+     * Therefore, capturing every positive day-over-day increase is guaranteed 
+     * to equal the optimal Peak-Valley strategy.
+     * 
+     * Time Complexity: O(N)
+     * Space Complexity: O(1)
+     */
+    public int maxProfitGreedy(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int totalProfit = 0;
+        for (int i = 1; i < prices.length; i++) {
+            if (prices[i] > prices[i - 1]) {
+                totalProfit += prices[i] - prices[i - 1];
+            }
+        }
+        return totalProfit;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BestTimeToBuyAndSellStockII();
+        
+        record TestCase(int[] prices, int expected) {}
+        
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{7, 1, 5, 3, 6, 4}, 7),
+            new TestCase(new int[]{1, 2, 3, 4, 5}, 4),
+            new TestCase(new int[]{7, 6, 4, 3, 1}, 0),
+            new TestCase(new int[]{5}, 0)
+        );
+        
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Prices  : " + Arrays.toString(tc.prices));
+            System.out.println("Expected: " + tc.expected);
+            
+            System.out.println("Recursive (Brute) : " + solver.maxProfitRecursive(tc.prices));
+            System.out.println("Memoization       : " + solver.maxProfitMemo(tc.prices));
+            System.out.println("Tabulation 2D     : " + solver.maxProfitTabulation(tc.prices));
+            System.out.println("Space Optimized   : " + solver.maxProfitSpaceOptimized(tc.prices));
+            System.out.println("Greedy            : " + solver.maxProfitGreedy(tc.prices));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BEST TIME TO BUY AND SELL STOCK (Multiple Transactions)
  * 
@@ -653,6 +982,50 @@ class StockTrading {
  * 
  * ============================================================================
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class StockProfitSolutions {
 

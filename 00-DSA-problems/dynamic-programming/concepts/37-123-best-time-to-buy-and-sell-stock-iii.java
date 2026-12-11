@@ -1,3 +1,324 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Best Time to Buy and Sell Stock III (LeetCode 123)
+ * You are given an array `prices` where `prices[i]` is the price of a given 
+ * stock on the ith day.
+ * 
+ * Find the maximum profit you can achieve. You may complete AT MOST TWO 
+ * transactions. You may not engage in multiple transactions simultaneously 
+ * (you must sell the stock before you buy again).
+ * 
+ * Constraints:
+ * 1 <= prices.length <= 10^5
+ * 0 <= prices[i] <= 10^5
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this is where the Greedy approach from Stock II 
+ * completely breaks down, proving why State Machine DP is essential.
+ * 
+ * Q: "Why can't I just find all upward slopes (like Stock II) and sum the 
+ *     top two largest gains?"
+ * A: Consider `prices = [1, 4, 2, 7]`. The two individual upward slopes are 
+ *    (4 - 1 = 3) and (7 - 2 = 5), which sum to 8. That works here. 
+ *    Now consider `prices = [1, 2, 4, 2, 5, 7, 2, 4, 9, 0]`:
+ *    Individual slopes are (4-1=3), (7-2=5), (9-2=7). Top two sum to 12.
+ *    HOWEVER, you can merge the first two into ONE transaction: buy at 1, 
+ *    sell at 7 (profit 6), then buy at 2, sell at 9 (profit 7) -> Total = 13!
+ *    Greedy cannot decide when to merge adjacent upward trends.
+ * 
+ * Q: "What defines a 'transaction'? Does buying count, or selling?"
+ * A: A complete transaction is a BUY + SELL pair. In our DP state, we can 
+ *    decrement our remaining transaction count either on the BUY or on the 
+ *    SELL—just be strictly consistent. Decrementing on SELL is cleaner because 
+ *    an uncompleted buy at the end never yields positive profit anyway.
+ * 
+ * Q: "Can the profit overflow a 32-bit signed integer?"
+ * A: With max price = 10^5 and at most 2 transactions, max profit is 2 * 10^5, 
+ *    which easily fits in a standard `int`.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Compared to Stock II, we just add ONE new dimension to our state: 
+ * `remainingTx` (how many transactions we have left, from 0 to 2).
+ * 
+ * Our state is `(day, remainingTx, holding)`:
+ *  - If `holding == 0` (not holding): we can SKIP, or BUY today (`-prices[day]`) 
+ *    and move to `holding = 1` (same `remainingTx`).
+ *  - If `holding == 1` (holding): we can SKIP, or SELL today (`+prices[day]`) 
+ *    and move to `holding = 0` with `remainingTx - 1`.
+ * 
+ * Furthermore, because `K = 2` is a tiny constant, we can unroll the entire 
+ * state machine into 4 scalar variables (`buy1`, `sell1`, `buy2`, `sell2`) 
+ * for an O(N) time, O(1) space solution."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (4-State Machine)
+ * ----------------------------------------------------------------------------
+ * Example: prices = [3, 3, 5, 0, 0, 3, 1, 4]
+ * 
+ * States represent max net cash/profit after completing that action:
+ *   buy1  = max(buy1,  -price)          // Best cash after 1st buy
+ *   sell1 = max(sell1, buy1 + price)    // Best cash after 1st sell
+ *   buy2  = max(buy2,  sell1 - price)   // Best cash after 2nd buy (reinvesting sell1!)
+ *   sell2 = max(sell2, buy2 + price)    // Best cash after 2nd sell
+ * 
+ * Day 0 (p=3): buy1 = -3, sell1 = 0, buy2 = -3, sell2 = 0
+ * Day 1 (p=3): buy1 = -3, sell1 = 0, buy2 = -3, sell2 = 0
+ * Day 2 (p=5): buy1 = -3, sell1 = 2, buy2 = -3, sell2 = 2
+ * Day 3 (p=0): buy1 =  0, sell1 = 2, buy2 =  2, sell2 = 2
+ * Day 4 (p=0): buy1 =  0, sell1 = 2, buy2 =  2, sell2 = 2
+ * Day 5 (p=3): buy1 =  0, sell1 = 3, buy2 =  2, sell2 = 5
+ * Day 6 (p=1): buy1 =  0, sell1 = 3, buy2 =  2, sell2 = 5  (buy2 = max(2, 3-1) = 2)
+ * Day 7 (p=4): buy1 =  0, sell1 = 4, buy2 =  2, sell2 = 6  (sell2 = max(5, 2+4) = 6)
+ * 
+ * Final Answer: `sell2` = 6.
+ */
+public class BestTimeToBuyAndSellStockIII {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Branch into Skip vs. Act on every day, tracking remaining 
+     * transactions (up to 2) and whether we currently hold a share.
+     * 
+     * Time Complexity: O(2^N) - Exponential branching per day.
+     * Space Complexity: O(N) - Maximum depth of the recursion stack.
+     */
+    public int maxProfitRecursive(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+        return solveRecursive(prices, 0, 2, 0);
+    }
+
+    private int solveRecursive(int[] prices, int day, int remainingTx, int holding) {
+        // BASE CASE REASONING:
+        // If we run out of days OR we have used up all 2 transactions, 
+        // no further profit can be made.
+        if (day == prices.length || remainingTx == 0) {
+            return 0;
+        }
+
+        // Universe 1: Do nothing today.
+        int skip = solveRecursive(prices, day + 1, remainingTx, holding);
+
+        // Universe 2: Take action (Buy or Sell).
+        int act;
+        if (holding == 0) {
+            // Buy today: pay prices[day], transition to holding = 1.
+            // Transaction is not complete until we sell, so remainingTx stays the same.
+            act = -prices[day] + solveRecursive(prices, day + 1, remainingTx, 1);
+        } else {
+            // Sell today: earn prices[day], transition to holding = 0, consume 1 transaction.
+            act = prices[day] + solveRecursive(prices, day + 1, remainingTx - 1, 0);
+        }
+
+        return Math.max(skip, act);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the result of `(day, remainingTx, holding)` in a 3D array.
+     * 
+     * Time Complexity: O(N * 3 * 2) = O(N)
+     * Space Complexity: O(N * 3 * 2) for memo + O(N) recursion stack.
+     * Note: For N = 10^5, deep recursion in Java can risk StackOverflowError, 
+     *       making Bottom-Up Tabulation strictly safer in production.
+     */
+    public int maxProfitMemo(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+        
+        int n = prices.length;
+        int[][][] memo = new int[n][3][2];
+        for (int[][] dayGrid : memo) {
+            for (int[] txRow : dayGrid) {
+                Arrays.fill(txRow, Integer.MIN_VALUE);
+            }
+        }
+        
+        return solveMemo(prices, 0, 2, 0, memo);
+    }
+
+    private int solveMemo(int[] prices, int day, int remainingTx, int holding, int[][][] memo) {
+        if (day == prices.length || remainingTx == 0) return 0;
+
+        if (memo[day][remainingTx][holding] != Integer.MIN_VALUE) {
+            return memo[day][remainingTx][holding];
+        }
+
+        int skip = solveMemo(prices, day + 1, remainingTx, holding, memo);
+        int act = (holding == 0)
+                ? -prices[day] + solveMemo(prices, day + 1, remainingTx, 1, memo)
+                : prices[day] + solveMemo(prices, day + 1, remainingTx - 1, 0, memo);
+
+        memo[day][remainingTx][holding] = Math.max(skip, act);
+        return memo[day][remainingTx][holding];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 3D)
+     * ========================================================================
+     * Idea: Direct iterative translation of the Memoization recurrence.
+     * `dp[day][k][holding]` = max profit from `day` to end with `k` transactions 
+     * remaining and current `holding` state.
+     * 
+     * Time Complexity: O(N * 2 * 2) = O(N)
+     * Space Complexity: O(N * 3 * 2) = O(N)
+     */
+    public int maxProfitTabulation(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int n = prices.length;
+        // Base cases: dp[n][*][*] = 0 and dp[*][0][*] = 0 (default in Java)
+        int[][][] dp = new int[n + 1][3][2];
+
+        for (int day = n - 1; day >= 0; day--) {
+            for (int k = 1; k <= 2; k++) {
+                // State: Not Holding (0) -> Skip OR Buy
+                dp[day][k][0] = Math.max(
+                    dp[day + 1][k][0],
+                    -prices[day] + dp[day + 1][k][1]
+                );
+
+                // State: Holding (1) -> Skip OR Sell (decrements k)
+                dp[day][k][1] = Math.max(
+                    dp[day + 1][k][1],
+                    prices[day] + dp[day + 1][k - 1][0]
+                );
+            }
+        }
+
+        return dp[0][2][0];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized 4-State Machine DP (L4/L5 Target)
+     * ========================================================================
+     * Idea: Since we only ever have at most 2 transactions, there are only 
+     * 4 sequential milestones a trader can pass through:
+     *   1. `buy1`:  Max profit after buying the 1st stock.
+     *   2. `sell1`: Max profit after selling the 1st stock.
+     *   3. `buy2`:  Max profit after buying the 2nd stock (using `sell1` profit).
+     *   4. `sell2`: Max profit after selling the 2nd stock.
+     * 
+     * SENIOR SUBTLETY: Why is updating all 4 variables in-place on the same day 
+     * valid without temporary variables?
+     * Because buying and selling on the exact same day produces a net 0 change 
+     * (`+p - p = 0`). Thus, allowing a "zero-profit dummy transaction" on the 
+     * same day never inflates the answer and naturally handles the "AT MOST 2" 
+     * requirement (1 real transaction + 1 dummy transaction = 2 transactions).
+     * 
+     * Time Complexity: O(N) - Single linear pass.
+     * Space Complexity: O(1) - Strictly 4 integer variables.
+     */
+    public int maxProfitSpaceOptimized(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        // Initialize buys to negative infinity (haven't bought yet)
+        // Initialize sells to 0 (doing nothing yields 0 profit)
+        int buy1 = Integer.MIN_VALUE;
+        int sell1 = 0;
+        int buy2 = Integer.MIN_VALUE;
+        int sell2 = 0;
+
+        for (int price : prices) {
+            buy1  = Math.max(buy1, -price);         // Start 1st transaction
+            sell1 = Math.max(sell1, buy1 + price);  // Finish 1st transaction
+            buy2  = Math.max(buy2, sell1 - price);  // Start 2nd transaction using 1st profit
+            sell2 = Math.max(sell2, buy2 + price);  // Finish 2nd transaction
+        }
+
+        return sell2;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BestTimeToBuyAndSellStockIII();
+        
+        record TestCase(int[] prices, int expected) {}
+        
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{3, 3, 5, 0, 0, 3, 1, 4}, 6),
+            new TestCase(new int[]{1, 2, 3, 4, 5}, 4),
+            new TestCase(new int[]{7, 6, 4, 3, 1}, 0),
+            new TestCase(new int[]{1, 2, 4, 2, 5, 7, 2, 4, 9, 0}, 13) // Breaks naive greedy
+        );
+        
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Prices  : " + Arrays.toString(tc.prices));
+            System.out.println("Expected: " + tc.expected);
+            
+            System.out.println("Recursive (Brute) : " + solver.maxProfitRecursive(tc.prices));
+            System.out.println("Memoization       : " + solver.maxProfitMemo(tc.prices));
+            System.out.println("Tabulation 3D     : " + solver.maxProfitTabulation(tc.prices));
+            System.out.println("Space Optimized   : " + solver.maxProfitSpaceOptimized(tc.prices));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BEST TIME TO BUY AND SELL STOCK III - At Most 2 Transactions
  * 
@@ -766,6 +1087,51 @@ class StockTradingTwo {
  * 
  * ============================================================================
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class StockProfitTwoTransactions {
 

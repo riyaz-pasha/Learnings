@@ -1,3 +1,284 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Best Time to Buy and Sell Stock with Transaction Fee (LC 714)
+ * You are given an array `prices` where `prices[i]` is the price of a given 
+ * stock on the ith day, and an integer `fee` representing a transaction fee.
+ * 
+ * Find the maximum profit you can achieve. You may complete as many 
+ * transactions as you like, but you need to pay the transaction fee ONCE 
+ * for each complete buy-and-sell transaction.
+ * 
+ * Note: You may not engage in multiple transactions simultaneously.
+ * 
+ * Constraints:
+ * 1 <= prices.length <= 5 * 10^4
+ * 1 <= prices[i] < 5 * 10^4
+ * 0 <= fee < 5 * 10^4
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem completes the Stock State Machine series 
+ * by showing how a single constant cost breaks the Stock II Greedy algorithm.
+ * 
+ * Q: "Why doesn't the Stock II Greedy approach (harvesting every upward slope) 
+ *     work here?"
+ * A: Consider `prices = [1, 3, 2, 8], fee = 2`.
+ *    - Harvesting two separate slopes: (3 - 1 - 2) + (8 - 2 - 2) = 0 + 4 = 4.
+ *    - Holding through the small dip (3 -> 2) and executing ONE transaction:
+ *      (8 - 1 - 2) = 5!
+ *    Because selling and re-buying incurs an extra `fee`, we only want to 
+ *    split a transaction if the intervening dip is strictly larger than `fee`.
+ * 
+ * Q: "Should I subtract `fee` when BUYING or when SELLING?"
+ * A: Either works—just NEVER both! Subtracting `fee` on SELL is generally 
+ *    cleaner and avoids underflow traps if you ever initialize `hold` to 
+ *    `Integer.MIN_VALUE`.
+ * 
+ * Q: "Can the total profit overflow a 32-bit signed integer?"
+ * A: With N = 50,000 and max price = 50,000, the theoretical upper bound is 
+ *    25,000 * 50,000 = 1.25 * 10^9, which safely fits in a signed `int` 
+ *    (up to ~2.14 * 10^9).
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "This is literally identical to Stock II's 2-state machine, with `- fee` 
+ * tacked onto the SELL transition:
+ * 
+ *  - State 0 (NOT HOLDING): We do not own a share.
+ *      `notHold[i] = max(notHold[i - 1], hold[i - 1] + prices[i] - fee)`
+ *  - State 1 (HOLDING): We currently own a share.
+ *      `hold[i]    = max(hold[i - 1], notHold[i - 1] - prices[i])`
+ * 
+ * Because day `i` only depends on day `i - 1`, we can collapse the 2D table 
+ * into 2 scalar variables for O(N) time and O(1) space."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Space-Optimized 2-State Machine)
+ * ----------------------------------------------------------------------------
+ * Example: prices = [1, 3, 2, 8, 4, 9], fee = 2
+ * 
+ * Day 0 (p=1): notHold = 0, hold = -1
+ * Day 1 (p=3): notHold = max(0, -1 + 3 - 2) = 0  | hold = max(-1, 0 - 3) = -1
+ * Day 2 (p=2): notHold = max(0, -1 + 2 - 2) = 0  | hold = max(-1, 0 - 2) = -1
+ * Day 3 (p=8): notHold = max(0, -1 + 8 - 2) = 5  | hold = max(-1, 0 - 8) = -1
+ * Day 4 (p=4): notHold = max(5, -1 + 4 - 2) = 5  | hold = max(-1, 5 - 4) =  1 (reinvested profit 5 to buy at 4)
+ * Day 5 (p=9): notHold = max(5,  1 + 9 - 2) = 8  | hold = max( 1, 5 - 9) =  1
+ * 
+ * Final Answer: `notHold` = 8.
+ */
+public class BestTimeToBuyAndSellStockWithFee {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: On every day, branch into Skip vs. Act. Deduct `fee` upon selling.
+     * 
+     * Time Complexity: O(2^N) - Exponential branching per day.
+     * Space Complexity: O(N) - Maximum depth of the recursion stack.
+     */
+    public int maxProfitRecursive(int[] prices, int fee) {
+        if (prices == null || prices.length < 2) return 0;
+        return solveRecursive(prices, fee, 0, 0);
+    }
+
+    private int solveRecursive(int[] prices, int fee, int day, int holding) {
+        // BASE CASE: No days left to trade.
+        if (day == prices.length) {
+            return 0;
+        }
+
+        // Universe 1: Do nothing today.
+        int skip = solveRecursive(prices, fee, day + 1, holding);
+
+        // Universe 2: Buy (if not holding) or Sell with fee (if holding).
+        int act;
+        if (holding == 0) {
+            act = -prices[day] + solveRecursive(prices, fee, day + 1, 1);
+        } else {
+            act = (prices[day] - fee) + solveRecursive(prices, fee, day + 1, 0);
+        }
+
+        return Math.max(skip, act);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache `(day, holding)` in a 2D array so each state is computed once.
+     * 
+     * Time Complexity: O(N * 2) = O(N)
+     * Space Complexity: O(N * 2) for memo + O(N) recursion stack.
+     */
+    public int maxProfitMemo(int[] prices, int fee) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int[][] memo = new int[prices.length][2];
+        for (int[] row : memo) Arrays.fill(row, Integer.MIN_VALUE);
+
+        return solveMemo(prices, fee, 0, 0, memo);
+    }
+
+    private int solveMemo(int[] prices, int fee, int day, int holding, int[][] memo) {
+        if (day == prices.length) return 0;
+
+        if (memo[day][holding] != Integer.MIN_VALUE) {
+            return memo[day][holding];
+        }
+
+        int skip = solveMemo(prices, fee, day + 1, holding, memo);
+        int act = (holding == 0)
+                ? -prices[day] + solveMemo(prices, fee, day + 1, 1, memo)
+                : (prices[day] - fee) + solveMemo(prices, fee, day + 1, 0, memo);
+
+        memo[day][holding] = Math.max(skip, act);
+        return memo[day][holding];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 2D - State Machine)
+     * ========================================================================
+     * Idea:
+     *   dp[i][0] = max profit at end of day `i` while NOT holding a share.
+     *   dp[i][1] = max profit at end of day `i` while HOLDING a share.
+     * 
+     * Time Complexity: O(N)
+     * Space Complexity: O(N)
+     */
+    public int maxProfitTabulation(int[] prices, int fee) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int n = prices.length;
+        int[][] dp = new int[n][2];
+
+        // BASE CASE REASONING (Day 0):
+        dp[0][0] = 0;          // Not holding on Day 0
+        dp[0][1] = -prices[0]; // Bought on Day 0
+
+        for (int i = 1; i < n; i++) {
+            // End day `i` NOT holding: Stay not holding, OR sell yesterday's share and pay fee.
+            dp[i][0] = Math.max(dp[i - 1][0], dp[i - 1][1] + prices[i] - fee);
+
+            // End day `i` HOLDING: Keep holding, OR buy today using yesterday's notHold profit.
+            dp[i][1] = Math.max(dp[i - 1][1], dp[i - 1][0] - prices[i]);
+        }
+
+        return dp[n - 1][0];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized 2-State Machine DP (L4/L5 Target)
+     * ========================================================================
+     * Idea: Day `i` ONLY depends on Day `i - 1`. Collapse the `N x 2` table 
+     * into 2 scalar variables: `notHold` and `hold`.
+     * 
+     * Time Complexity: O(N) - Single linear pass.
+     * Space Complexity: O(1) - Strictly 2 state variables.
+     */
+    public int maxProfitSpaceOptimized(int[] prices, int fee) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int notHold = 0;
+        int hold = -prices[0];
+
+        for (int i = 1; i < prices.length; i++) {
+            int prevNotHold = notHold;
+            notHold = Math.max(notHold, hold + prices[i] - fee);
+            hold = Math.max(hold, prevNotHold - prices[i]);
+        }
+
+        return notHold;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BestTimeToBuyAndSellStockWithFee();
+
+        record TestCase(int[] prices, int fee, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{1, 3, 2, 8, 4, 9}, 2, 8),
+            new TestCase(new int[]{1, 3, 7, 5, 10, 3}, 3, 6),
+            new TestCase(new int[]{1, 3, 2, 8}, 2, 5),         // Breaks naive greedy
+            new TestCase(new int[]{5, 4, 3, 2, 1}, 1, 0),      // Monotonically decreasing
+            new TestCase(new int[]{1, 2}, 5, 0)                // Fee exceeds max possible gain
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Prices  : " + Arrays.toString(tc.prices) + " | Fee: " + tc.fee);
+            System.out.println("Expected: " + tc.expected);
+
+            System.out.println("Recursive (Brute) : " + solver.maxProfitRecursive(tc.prices, tc.fee));
+            System.out.println("Memoization       : " + solver.maxProfitMemo(tc.prices, tc.fee));
+            System.out.println("Tabulation 2D     : " + solver.maxProfitTabulation(tc.prices, tc.fee));
+            System.out.println("Space Optimized   : " + solver.maxProfitSpaceOptimized(tc.prices, tc.fee));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BEST TIME TO BUY AND SELL STOCK WITH TRANSACTION FEE
  * 

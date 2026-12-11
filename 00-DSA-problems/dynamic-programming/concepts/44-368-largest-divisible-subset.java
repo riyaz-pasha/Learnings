@@ -1,3 +1,340 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Largest Divisible Subset (LeetCode 368)
+ * Given a set of distinct positive integers `nums`, return the largest subset 
+ * `answer` such that every pair (answer[i], answer[j]) satisfies:
+ *   - answer[i] % answer[j] == 0, OR
+ *   - answer[j] % answer[i] == 0
+ * If there are multiple solutions, return any of them.
+ * 
+ * Constraints:
+ * 1 <= nums.length <= 1000
+ * 1 <= nums[i] <= 2 * 10^9
+ * All the integers in `nums` are unique.
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests whether you can spot a hidden 
+ * mathematical property that collapses an O(N^2) pairwise check into a classic 
+ * Longest Increasing Subsequence (LIS) pattern.
+ * 
+ * Q: "Do I have to check every new element against ALL elements already in 
+ *     my subset?"
+ * A: NO! This is the skeleton key: **Transitivity of Divisibility**.
+ *    If we SORT `nums` in ascending order first, then for any valid divisible 
+ *    subset `[a, b, c]` where `a < b < c`:
+ *      - If `b % a == 0` AND `c % b == 0`, then `c % a == 0` is GUARANTEED!
+ *    Therefore, to extend a valid subset ending at `nums[j]` with a larger 
+ *    number `nums[i]`, we ONLY need to check `nums[i] % nums[j] == 0`.
+ * 
+ * Q: "Since this reduces to LIS, can we optimize it from O(N^2) to O(N log N) 
+ *     using Patience Sorting / Binary Search?"
+ * A: CRITICAL SENIOR INSIGHT: **NO!**
+ *    Standard LIS binary search works because `<` is a **total order** (for any 
+ *    two numbers, one is strictly smaller, so keeping the smallest tail of 
+ *    length `L` is always strictly better).
+ *    Divisibility (`% == 0`) is only a **partial order**. A smaller tail is NOT 
+ *    always better: e.g., tail `3` is smaller than tail `4`, yet `8` is divisible 
+ *    by `4` and NOT by `3`. Thus, O(N^2) is the optimal DP bound here.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Step 1: Sort `nums` ascending so divisibility flows strictly left-to-right.
+ * 
+ * Step 2: Define `dp[i]` as the length of the largest divisible subset ENDING 
+ *         at index `i`. For each `i`, scan all previous indices `j < i`:
+ *         If `nums[i] % nums[j] == 0` and `dp[j] + 1 > dp[i]`:
+ *             `dp[i] = dp[j] + 1`
+ *             `parent[i] = j`  (Record our breadcrumb for path reconstruction!)
+ * 
+ * Step 3: Track `maxIndex` (the index with the largest `dp[i]`). Walk backward 
+ *         through `parent[]` from `maxIndex` until `-1` to build the subset."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Tabulation + Parent Pointer)
+ * ----------------------------------------------------------------------------
+ * Example: nums = [1, 2, 4, 8, 3, 6] -> Sorted: [1, 2, 3, 4, 6, 8]
+ * 
+ * Index:    0   1   2   3   4   5
+ * Sorted: [ 1,  2,  3,  4,  6,  8 ]
+ * 
+ * Init:
+ * dp:     [ 1,  1,  1,  1,  1,  1 ]
+ * parent: [-1, -1, -1, -1, -1, -1 ]
+ * 
+ * i=1 (val=2): divisible by 1 (j=0) -> dp[1]=2, parent[1]=0
+ * i=2 (val=3): divisible by 1 (j=0) -> dp[2]=2, parent[2]=0
+ * i=3 (val=4): divisible by 1 (dp=2), 2 (dp=3) -> dp[3]=3, parent[3]=1
+ * i=4 (val=6): divisible by 1 (dp=2), 2 (dp=3), 3 (dp=3) -> dp[4]=3, parent[4]=1
+ * i=5 (val=8): divisible by 1 (dp=2), 2 (dp=3), 4 (dp=4) -> dp[5]=4, parent[5]=3
+ * 
+ * maxIndex = 5 (dp[5] = 4).
+ * Backtrack via parent[]: 5 (8) -> 3 (4) -> 1 (2) -> 0 (1) -> -1.
+ * Reverse -> [1, 2, 4, 8].
+ */
+public class LargestDivisibleSubset {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Sort `nums`, then explore all 2^N subsets via include/exclude, 
+     * only including `nums[idx]` if it is divisible by the last picked element.
+     * 
+     * Time Complexity: O(2^N) - Exponential branching.
+     * Space Complexity: O(N) - Recursion stack depth + current subset storage.
+     */
+    public List<Integer> largestDivisibleSubsetRecursive(int[] nums) {
+        if (nums == null || nums.length == 0) return new ArrayList<>();
+
+        int[] sorted = nums.clone();
+        Arrays.sort(sorted);
+
+        List<Integer> best = new ArrayList<>();
+        solveRecursive(sorted, 0, -1, new ArrayList<>(), best);
+        return best;
+    }
+
+    private void solveRecursive(int[] nums, int idx, int prevIdx,
+                                List<Integer> current, List<Integer> best) {
+        if (idx == nums.length) {
+            if (current.size() > best.size()) {
+                best.clear();
+                best.addAll(current);
+            }
+            return;
+        }
+
+        // Universe 1: Include nums[idx] if valid (first element OR divisible by previous)
+        if (prevIdx == -1 || nums[idx] % nums[prevIdx] == 0) {
+            current.add(nums[idx]);
+            solveRecursive(nums, idx + 1, idx, current, best);
+            current.remove(current.size() - 1); // Backtrack
+        }
+
+        // Universe 2: Exclude nums[idx]
+        solveRecursive(nums, idx + 1, prevIdx, current, best);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization + Next Pointer)
+     * ========================================================================
+     * Idea: Define `solveMemo(i)` as the length of the largest divisible subset 
+     * STARTING at index `i`. Instead of caching entire `List<Integer>` objects 
+     * (which wastes O(N^2) memory), we cache the integer length in `memo[i]` 
+     * and store the best next index in `next[i]`.
+     * 
+     * Time Complexity: O(N^2) - Each index `i` is evaluated once, scanning `j > i`.
+     * Space Complexity: O(N) - For `memo[]`, `next[]`, and recursion stack.
+     */
+    public List<Integer> largestDivisibleSubsetMemo(int[] nums) {
+        if (nums == null || nums.length == 0) return new ArrayList<>();
+
+        int n = nums.length;
+        int[] sorted = nums.clone();
+        Arrays.sort(sorted);
+
+        int[] memo = new int[n];
+        int[] next = new int[n];
+        Arrays.fill(memo, -1);
+        Arrays.fill(next, -1);
+
+        int maxLen = 0;
+        int startIdx = 0;
+
+        for (int i = 0; i < n; i++) {
+            int len = solveMemo(sorted, i, memo, next);
+            if (len > maxLen) {
+                maxLen = len;
+                startIdx = i;
+            }
+        }
+
+        // Reconstruct subset forward using `next[]`
+        List<Integer> result = new ArrayList<>();
+        for (int curr = startIdx; curr != -1; curr = next[curr]) {
+            result.add(sorted[curr]);
+        }
+        return result;
+    }
+
+    private int solveMemo(int[] nums, int idx, int[] memo, int[] next) {
+        if (memo[idx] != -1) return memo[idx];
+
+        int maxLen = 1; // The element itself forms a subset of size 1
+        int bestNext = -1;
+
+        for (int j = idx + 1; j < nums.length; j++) {
+            if (nums[j] % nums[idx] == 0) {
+                int candidateLen = 1 + solveMemo(nums, j, memo, next);
+                if (candidateLen > maxLen) {
+                    maxLen = candidateLen;
+                    bestNext = j;
+                }
+            }
+        }
+
+        memo[idx] = maxLen;
+        next[idx] = bestNext;
+        return maxLen;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up DP (Tabulation 1D + Parent Pointer) - L4/L5 Target
+     * ========================================================================
+     * Idea: Sort `nums`, then run standard LIS tabulation:
+     *   - `dp[i]`     = length of largest divisible subset ending at `nums[i]`
+     *   - `parent[i]` = index of the previous element in that optimal subset
+     * 
+     * Finally, backtrack from `maxIndex` via `parent[]` to reconstruct the answer.
+     * 
+     * Time Complexity: O(N^2) - Sorting is O(N log N), nested DP loop is O(N^2).
+     * Space Complexity: O(N) - Two 1D arrays (`dp` and `parent`).
+     */
+    public List<Integer> largestDivisibleSubsetTabulation(int[] nums) {
+        if (nums == null || nums.length == 0) return new ArrayList<>();
+
+        int n = nums.length;
+        int[] sorted = nums.clone();
+        Arrays.sort(sorted);
+
+        int[] dp = new int[n];
+        int[] parent = new int[n];
+        Arrays.fill(dp, 1);
+        Arrays.fill(parent, -1);
+
+        int maxLen = 1;
+        int maxIndex = 0;
+
+        for (int i = 1; i < n; i++) {
+            for (int j = 0; j < i; j++) {
+                // Transitivity guarantees checking only the largest element `sorted[j]` is sufficient
+                if (sorted[i] % sorted[j] == 0 && dp[j] + 1 > dp[i]) {
+                    dp[i] = dp[j] + 1;
+                    parent[i] = j;
+                }
+            }
+
+            if (dp[i] > maxLen) {
+                maxLen = dp[i];
+                maxIndex = i;
+            }
+        }
+
+        // Reconstruct the subset by walking backward through `parent[]`
+        List<Integer> result = new ArrayList<>(maxLen);
+        for (int curr = maxIndex; curr != -1; curr = parent[curr]) {
+            result.add(sorted[curr]);
+        }
+        Collections.reverse(result);
+        return result;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Note on Space Optimization (L4/L5 Expectation)
+     * ========================================================================
+     * We CANNOT reduce space below O(N) for two independent reasons:
+     *   1. LIS State Dependency: `dp[i]` can depend on ANY earlier index `j < i`, 
+     *      not just `i - 1`. All N states must remain in memory.
+     *   2. Path Reconstruction: Because we must return the actual subset (not 
+     *      just its length), the `parent[]` array of size O(N) is required to 
+     *      retrace the optimal chain.
+     * 
+     * Calling out that O(N) is the strict space lower bound—and avoiding O(N^2) 
+     * space by storing `parent[]` pointers instead of `List<Integer>[]`—is the 
+     * exact architectural tradeoff expected at L4/L5.
+     */
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new LargestDivisibleSubset();
+
+        record TestCase(int[] nums, int expectedSize) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{1, 2, 3}, 2),              // [1, 2] or [1, 3]
+            new TestCase(new int[]{1, 2, 4, 8}, 4),           // [1, 2, 4, 8]
+            new TestCase(new int[]{1, 2, 4, 8, 3, 6}, 4),     // [1, 2, 4, 8]
+            new TestCase(new int[]{5, 9, 18, 54, 108, 540, 90, 180, 360, 720}, 6),
+            new TestCase(new int[]{7}, 1)                     // Single element
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Input        : " + Arrays.toString(tc.nums));
+            System.out.println("Expected Size: " + tc.expectedSize);
+
+            System.out.println("Recursive (Brute) : " + solver.largestDivisibleSubsetRecursive(tc.nums));
+            System.out.println("Memoization       : " + solver.largestDivisibleSubsetMemo(tc.nums));
+            System.out.println("Tabulation 1D     : " + solver.largestDivisibleSubsetTabulation(tc.nums));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /*
  * LARGEST DIVISIBLE SUBSET - COMPLETE GUIDE
  * ==========================================

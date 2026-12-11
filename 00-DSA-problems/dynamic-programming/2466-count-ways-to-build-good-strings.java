@@ -1,3 +1,869 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Count Ways To Build Good Strings (LeetCode 2466)
+ * Given the integers `zero`, `one`, `low`, and `high`, we can construct a
+ * string by starting with an empty string `""`, and at each step perform
+ * either of the following operations:
+ *   - Append the character `'0'` repeatedly `zero` times.
+ *   - Append the character `'1'` repeatedly `one` times.
+ * 
+ * This process can be performed any number of times.
+ * A "good string" is any string constructed by the above process whose total
+ * length lies between `low` and `high` (inclusive).
+ * 
+ * Return the number of DIFFERENT good strings that can be constructed.
+ * Since the answer can be very large, return it modulo `10^9 + 7`.
+ * 
+ * Constraints:
+ * 1 <= low <= high <= 10^5
+ * 1 <= zero, one <= low
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests whether you can prove uniqueness
+ * of generated strings, recognize a variable-step Climbing Stairs / Coin Change
+ * Combinations recurrence, and optimize space down to `O(max(zero, one))`.
+ * 
+ * Q: "Can two DIFFERENT sequences of operations ever produce the EXACT SAME
+ *     binary string (causing overcounting)?"
+ * A: CRITICAL SENIOR INSIGHT — ZERO COLLISION GUARANTEE:
+ *    No! Because one operation appends a pure block of `'0'`s (`"00...0"`) and
+ *    the other appends a pure block of `'1'`s (`"11...1"`), every string built
+ *    by this process partitions uniquely into maximal contiguous runs of `'0'`s
+ *    (each of length divisible by `zero`) and maximal contiguous runs of `'1'`s
+ *    (each of length divisible by `one`).
+ *    Therefore, there is a strict 1-to-1 bijection between **valid operation
+ *    sequences** and **distinct binary strings**! We never need a HashSet or
+ *    deduplication logic—counting valid paths directly counts distinct strings.
+ * 
+ * Q: "What if `zero == one` (e.g., `zero = 2, one = 2`)?"
+ * A: They are still two distinct operations: one appends `"00"` and the other
+ *    appends `"11"`. Both transitions contribute independently (`ways[len - zero]`
+ *    PLUS `ways[len - one]`), doubling the count at every valid step.
+ * 
+ * Q: "Can intermediate sums overflow a 32-bit `int`?"
+ * A: `MODULO = 1_000_000_007`. Adding two values each `< 10^9 + 7` can reach
+ *    `2 * 10^9 + 12`, which fits inside signed `int` (`2.14 * 10^9`), but using
+ *    `long` (or taking `% MODULO` immediately on every addition) prevents any
+ *    overflow risk cleanly.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Define `waysToBuildLength[len]` as the number of distinct strings of exact
+ * length `len` that can be constructed from the empty string.
+ * 
+ * - BASE CASE:
+ *   `waysToBuildLength[0] = 1` (there is exactly 1 way to form the empty string
+ *   `""` of length 0: perform zero append operations).
+ * 
+ * - RECURRENCE (for `len` from `1` up to `high`):
+ *   To finish at exact length `len`, the very last operation must have been:
+ *     1. Appending `zero` copies of `'0'` onto a string of length `len - zero`
+ *        (valid only when `len >= zero`), OR
+ *     2. Appending `one` copies of `'1'` onto a string of length `len - one`
+ *        (valid only when `len >= one`).
+ * 
+ *   Summing both disjoint choices modulo `10^9 + 7` gives:
+ *     `waysToBuildLength[len] = (
+ *         (len >= zero ? waysToBuildLength[len - zero] : 0) +
+ *         (len >= one  ? waysToBuildLength[len - one]  : 0)
+ *     ) % MODULO`
+ * 
+ * - FINAL ANSWER:
+ *   Sum `waysToBuildLength[len]` across all target lengths `low <= len <= high`."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Bottom-Up 1D Tabulation)
+ * ----------------------------------------------------------------------------
+ * Example: low = 2, high = 3, zero = 1, one = 2
+ * 
+ * Initialize `ways[0 .. 3]`:
+ *   ways[0] = 1  ("")
+ * 
+ * len = 1:
+ *   - Can append '0' (len >= 1): ways[1 - 1] = ways[0] = 1  ("0")
+ *   - Can append '1' (len >= 2): false
+ *   -> ways[1] = 1
+ * 
+ * len = 2 (within [low, high]):
+ *   - Can append '0' (len >= 1): ways[2 - 1] = ways[1] = 1  ("00")
+ *   - Can append '1' (len >= 2): ways[2 - 2] = ways[0] = 1  ("11")
+ *   -> ways[2] = 1 + 1 = 2
+ * 
+ * len = 3 (within [low, high]):
+ *   - Can append '0' (len >= 1): ways[3 - 1] = ways[2] = 2  ("000", "110")
+ *   - Can append '1' (len >= 2): ways[3 - 2] = ways[1] = 1  ("011")
+ *   -> ways[3] = 2 + 1 = 3
+ * 
+ * Sum over `[low = 2, high = 3]`:
+ *   totalGoodStrings = ways[2] + ways[3] = 2 + 3 = 5.
+ */
+public class CountWaysToBuildGoodStrings {
+
+    private static final int MODULO = 1_000_000_007;
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Start at `currentLength = 0` and recursively branch into adding
+     * `zeroBlockSize` or `oneBlockSize` characters until `currentLength`
+     * exceeds `maxLength`. Count `1` every time the current state lands inside
+     * `[minLength, maxLength]`.
+     * 
+     * TIME COMPLEXITY REASONING: O(2^(H / min(Z, O)))
+     * - Let `H = maxLength`, `Z = zeroBlockSize`, and `O = oneBlockSize`.
+     * - Each recursive call increases `currentLength` by either `Z` or `O`,
+     *   bounding the maximum recursion tree depth to `D = H / min(Z, O)`.
+     * - Because every internal node branches into 2 recursive calls without
+     *   caching overlapping lengths, the binary recursion tree contains up to
+     *   `O(2^D)` nodes, each performing O(1) arithmetic work.
+     * 
+     * SPACE COMPLEXITY REASONING: O(H / min(Z, O))
+     * - No auxiliary heap arrays are allocated.
+     * - The deepest path takes the smaller step `min(Z, O)` repeatedly from `0`
+     *   to `H`, creating a maximum recursion call stack depth of
+     *   `H / min(Z, O)` frames -> O(H / min(Z, O)) stack space.
+     */
+    public int countGoodStringsRecursive(
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize
+    ) {
+        if (maxLength < minLength || minLength <= 0) {
+            return 0;
+        }
+
+        // Start building strings from initial length 0
+        long totalGoodWays = countFromLengthRecursive(
+            0,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize
+        );
+
+        return (int) (totalGoodWays % MODULO);
+    }
+
+    /**
+     * Recursive helper returning the number of valid good strings reachable
+     * from `currentLength` that terminate within `[minLength, maxLength]`.
+     */
+    private long countFromLengthRecursive(
+        int currentLength,
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize
+    ) {
+        // BASE CASE: Exceeded the upper length bound; no valid strings on this branch
+        if (currentLength > maxLength) {
+            return 0L;
+        }
+
+        // If `currentLength` falls inside `[minLength, maxLength]`, stopping right here
+        // counts as 1 valid good string
+        boolean isCurrentLengthGood = (currentLength >= minLength);
+        long waysStoppingNow = isCurrentLengthGood ? 1L : 0L;
+
+        // Branch 1: Append a block of `'0'`s of size `zeroBlockSize`
+        int lengthAfterAppendingZeros = currentLength + zeroBlockSize;
+        long waysAppendingZeros = countFromLengthRecursive(
+            lengthAfterAppendingZeros,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize
+        );
+
+        // Branch 2: Append a block of `'1'`s of size `oneBlockSize`
+        int lengthAfterAppendingOnes = currentLength + oneBlockSize;
+        long waysAppendingOnes = countFromLengthRecursive(
+            lengthAfterAppendingOnes,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize
+        );
+
+        long totalWaysFromHere = (waysStoppingNow + waysAppendingZeros + waysAppendingOnes) % MODULO;
+        return totalWaysFromHere;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Different sequences of `'0'`-blocks and `'1'`-blocks frequently
+     * reach the exact same intermediate string length `currentLength`. By
+     * caching the number of valid completions from `currentLength` in
+     * `memoTable[currentLength]`, every length in `[0, maxLength]` is solved
+     * at most once.
+     * 
+     * TIME COMPLEXITY REASONING: O(H)
+     * - Let `H = maxLength`.
+     * - There are `H + 1` unique states (`currentLength` from `0` to `H`).
+     * - Thanks to `memoTable`, the body of `countFromLengthMemo` executes at
+     *   most once per length and returns in O(1) time on subsequent visits.
+     * - Each state performs O(1) work (two recursive lookups and modular
+     *   additions) -> O(H) total time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(H)
+     * - `memoTable` allocates a 1D primitive `long[]` array of size `H + 1`
+     *   -> O(H) heap space.
+     * - The recursion call stack reaches a maximum depth of `H / min(Z, O) <= H`
+     *   frames -> O(H) stack space.
+     */
+    public int countGoodStringsMemo(
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize
+    ) {
+        if (maxLength < minLength || minLength <= 0) {
+            return 0;
+        }
+
+        // memoTable[len] caches the count of valid completions starting from length `len`
+        long[] memoTable = new long[maxLength + 1];
+
+        // Use -1L as the unvisited sentinel because 0L is a valid completion count
+        Arrays.fill(memoTable, -1L);
+
+        long totalGoodWays = countFromLengthMemo(
+            0,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize,
+            memoTable
+        );
+
+        return (int) (totalGoodWays % MODULO);
+    }
+
+    /**
+     * Top-down memoized helper returning the valid good strings reachable from `currentLength`.
+     */
+    private long countFromLengthMemo(
+        int currentLength,
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize,
+        long[] memoTable
+    ) {
+        // Base Case: Stepped past `maxLength`
+        if (currentLength > maxLength) {
+            return 0L;
+        }
+
+        // Cache Hit: Return precomputed result in O(1) time
+        if (memoTable[currentLength] != -1L) {
+            return memoTable[currentLength];
+        }
+
+        boolean isCurrentLengthGood = (currentLength >= minLength);
+        long waysStoppingNow = isCurrentLengthGood ? 1L : 0L;
+
+        long waysAppendingZeros = countFromLengthMemo(
+            currentLength + zeroBlockSize,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize,
+            memoTable
+        );
+
+        long waysAppendingOnes = countFromLengthMemo(
+            currentLength + oneBlockSize,
+            minLength,
+            maxLength,
+            zeroBlockSize,
+            oneBlockSize,
+            memoTable
+        );
+
+        long totalWaysFromHere = (waysStoppingNow + waysAppendingZeros + waysAppendingOnes) % MODULO;
+
+        // Store the result in `memoTable` before returning
+        memoTable[currentLength] = totalWaysFromHere;
+        return totalWaysFromHere;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (1D Tabulation — L4/L5 Target)
+     * ========================================================================
+     * Idea: Eliminate recursion stack overhead completely by iteratively building
+     * `waysOfLength[len]` from `len = 1` up to `maxLength`.
+     * 
+     * `waysOfLength[len]` stores the number of distinct strings of exact length
+     * `len` constructible via valid append operations. Once computed, we sum
+     * `waysOfLength[len]` for all `len` in `[minLength, maxLength]`.
+     * 
+     * TIME COMPLEXITY REASONING: O(H)
+     * - Let `H = maxLength`.
+     * - The single `for` loop executes `H` iterations (`len` from `1` to `H`),
+     *   performing O(1) array lookups, modular additions, and range checks per
+     *   iteration -> O(H) total time (~0.5 ms for H = 10^5).
+     * 
+     * SPACE COMPLEXITY REASONING: O(H)
+     * - `waysOfLength` allocates a single 1D primitive `int[]` array of size
+     *   `H + 1` (~400 KB for H = 10^5) -> O(H) heap space.
+     * - Recursion call stack space is strictly O(1).
+     */
+    public int countGoodStringsTabulation(
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize
+    ) {
+        if (maxLength < minLength || minLength <= 0) {
+            return 0;
+        }
+
+        // waysOfLength[len] = number of distinct valid strings of exact length `len`
+        int[] waysOfLength = new int[maxLength + 1];
+
+        // Base Case: Empty string "" of length 0 can be formed in 1 way (0 operations)
+        waysOfLength[0] = 1;
+
+        long totalGoodStrings = 0L;
+
+        for (int currentLength = 1; currentLength <= maxLength; currentLength++) {
+            long waysEndingWithZeros = 0L;
+            long waysEndingWithOnes = 0L;
+
+            // Transition 1: Could we have arrived at `currentLength` by appending `zeroBlockSize` '0's?
+            if (currentLength >= zeroBlockSize) {
+                int prevLengthBeforeZeros = currentLength - zeroBlockSize;
+                waysEndingWithZeros = waysOfLength[prevLengthBeforeZeros];
+            }
+
+            // Transition 2: Could we have arrived at `currentLength` by appending `oneBlockSize` '1's?
+            if (currentLength >= oneBlockSize) {
+                int prevLengthBeforeOnes = currentLength - oneBlockSize;
+                waysEndingWithOnes = waysOfLength[prevLengthBeforeOnes];
+            }
+
+            int totalWaysForCurrentLength = (int) ((waysEndingWithZeros + waysEndingWithOnes) % MODULO);
+            waysOfLength[currentLength] = totalWaysForCurrentLength;
+
+            // Accumulate into the final answer whenever `currentLength` falls inside `[minLength, maxLength]`
+            if (currentLength >= minLength) {
+                totalGoodStrings = (totalGoodStrings + totalWaysForCurrentLength) % MODULO;
+            }
+        }
+
+        return (int) totalGoodStrings;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized Circular Buffer DP + GCD Reduction (L5 Bonus)
+     * ========================================================================
+     * Idea: Two senior optimizations can shrink both memory AND runtime:
+     * 
+     *   1. **Circular Rolling Window (`O(max(zero, one))` Space)**:
+     *      Notice that computing `waysOfLength[currentLength]` ONLY ever reads
+     *      values at offsets `-zeroBlockSize` and `-oneBlockSize` behind
+     *      `currentLength`! We never need to keep history older than
+     *      `windowSize = Math.max(zeroBlockSize, oneBlockSize) + 1` slots.
+     *      Using modulo indexing (`currentLength % windowSize`), we overwrite
+     *      expired DP states in a tiny circular buffer!
+     * 
+     *   2. **GCD Step Scaling (Runtime Constant-Factor Pruning)**:
+     *      Let `stepGcd = gcd(zeroBlockSize, oneBlockSize)`. Every constructible
+     *      string length MUST be an exact multiple of `stepGcd`!
+     *      Therefore, we can divide `zeroBlockSize`, `oneBlockSize`, and the
+     *      effective `[minLength, maxLength]` range by `stepGcd`:
+     *        - `scaledZero = zeroBlockSize / stepGcd`
+     *        - `scaledOne  = oneBlockSize / stepGcd`
+     *        - `scaledLow  = (minLength + stepGcd - 1) / stepGcd` (ceiling division)
+     *        - `scaledHigh = maxLength / stepGcd` (floor division)
+     *      If `zero = 500` and `one = 1000`, `stepGcd = 500`, shrinking BOTH
+     *      iterations and buffer size by a factor of 500x!
+     * 
+     * TIME COMPLEXITY REASONING: O(H / gcd(Z, O))
+     * - Computing `gcd(Z, O)` via Euclidean algorithm takes O(log(min(Z, O))) time.
+     * - The scaled DP loop runs `scaledHigh = H / gcd(Z, O)` iterations, doing
+     *   O(1) circular buffer reads/writes per step -> O(H / gcd(Z, O)) time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(max(Z, O) / gcd(Z, O))
+     * - `circularWaysBuffer` allocates only `max(scaledZero, scaledOne) + 1`
+     *   integers (at most `max(Z, O) + 1`, and only `2` integers when `Z == O`!).
+     */
+    public int countGoodStringsSpaceOptimized(
+        int minLength,
+        int maxLength,
+        int zeroBlockSize,
+        int oneBlockSize
+    ) {
+        if (maxLength < minLength || minLength <= 0) {
+            return 0;
+        }
+
+        // Optimization 1: Scale all lengths down by `gcd(zeroBlockSize, oneBlockSize)`
+        int stepGcd = computeGreatestCommonDivisor(zeroBlockSize, oneBlockSize);
+
+        int scaledZeroStep = zeroBlockSize / stepGcd;
+        int scaledOneStep = oneBlockSize / stepGcd;
+
+        // First multiple of `stepGcd` >= `minLength` (ceiling division)
+        int scaledMinLength = (minLength + stepGcd - 1) / stepGcd;
+        // Last multiple of `stepGcd` <= `maxLength` (floor division)
+        int scaledMaxLength = maxLength / stepGcd;
+
+        // If no multiple of `stepGcd` exists in `[minLength, maxLength]`, answer is 0
+        if (scaledMinLength > scaledMaxLength) {
+            return 0;
+        }
+
+        // Optimization 2: Allocate a circular buffer just large enough to look back
+        // `Math.max(scaledZeroStep, scaledOneStep)` positions
+        int maxLookbackDistance = Math.max(scaledZeroStep, scaledOneStep);
+        int bufferSize = maxLookbackDistance + 1;
+        int[] circularWaysBuffer = new int[bufferSize];
+
+        // Base Case: Index 0 represents empty string (1 way)
+        circularWaysBuffer[0] = 1;
+
+        long totalGoodStrings = 0L;
+
+        for (int step = 1; step <= scaledMaxLength; step++) {
+            long waysFromZeroStep = 0L;
+            long waysFromOneStep = 0L;
+
+            if (step >= scaledZeroStep) {
+                int zeroPrevBufferSlot = (step - scaledZeroStep) % bufferSize;
+                waysFromZeroStep = circularWaysBuffer[zeroPrevBufferSlot];
+            }
+
+            if (step >= scaledOneStep) {
+                int onePrevBufferSlot = (step - scaledOneStep) % bufferSize;
+                waysFromOneStep = circularWaysBuffer[onePrevBufferSlot];
+            }
+
+            int currentStepWays = (int) ((waysFromZeroStep + waysFromOneStep) % MODULO);
+
+            // Overwrite the expired slot in the circular buffer for `step`
+            int currentBufferSlot = step % bufferSize;
+            circularWaysBuffer[currentBufferSlot] = currentStepWays;
+
+            if (step >= scaledMinLength) {
+                totalGoodStrings = (totalGoodStrings + currentStepWays) % MODULO;
+            }
+        }
+
+        return (int) totalGoodStrings;
+    }
+
+    /**
+     * Helper method computing the Greatest Common Divisor of two positive integers
+     * via the Euclidean algorithm.
+     */
+    private int computeGreatestCommonDivisor(int firstNum, int secondNum) {
+        while (secondNum != 0) {
+            int remainder = firstNum % secondNum;
+            firstNum = secondNum;
+            secondNum = remainder;
+        }
+        return firstNum;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new CountWaysToBuildGoodStrings();
+
+        record TestCase(int low, int high, int zero, int one, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(3, 3, 1, 1, 8),               // Example 1: all 8 3-bit binary strings
+            new TestCase(2, 3, 1, 2, 5),               // Example 2: "00", "11", "000", "110", "011"
+            new TestCase(1, 1, 1, 1, 2),               // Minimal bounds: "0" and "1"
+            new TestCase(5, 5, 2, 2, 0),               // Unreachable odd length when both steps are 2 (tests GCD pruning)
+            new TestCase(4, 6, 2, 2, 12),              // Equal step sizes > 1 (2^2 + 2^3 = 4 + 8 = 12)
+            new TestCase(200, 200, 10, 1, 764262396)   // Modulo 10^9 + 7 overflow stress test
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Range    : [" + tc.low + ", " + tc.high + "], zero = " + tc.zero + ", one = " + tc.one);
+            System.out.println("Expected : " + tc.expected);
+
+            // Guard plain recursion against exponential blowup when `high / min(zero, one)` is large
+            int maxRecursionDepth = tc.high / Math.min(tc.zero, tc.one);
+            if (maxRecursionDepth <= 20) {
+                System.out.println("Recursive (Brute)  : " + solver.countGoodStringsRecursive(
+                    tc.low, tc.high, tc.zero, tc.one));
+            } else {
+                System.out.println("Recursive (Brute)  : Skipped (Exponential branching for depth > 20)");
+            }
+
+            System.out.println("Memoization        : " + solver.countGoodStringsMemo(
+                tc.low, tc.high, tc.zero, tc.one));
+            System.out.println("Tabulation 1D      : " + solver.countGoodStringsTabulation(
+                tc.low, tc.high, tc.zero, tc.one));
+            System.out.println("Space Optimized    : " + solver.countGoodStringsSpaceOptimized(
+                tc.low, tc.high, tc.zero, tc.one));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Arrays;
+
+class Solution {
+
+    private static final int MOD = 1_000_000_007;
+
+    /*
+     * ============================================================
+     * APPROACH 1: PURE RECURSION
+     * ============================================================
+     *
+     * countWaysRecursive(length):
+     *
+     * Returns the number of different strings that can be
+     * constructed with exactly 'length' characters.
+     *
+     * To construct a string of length 'length', the final
+     * operation must have appended either:
+     *
+     * 1. zero zeros
+     * 2. one ones
+     *
+     * Therefore:
+     *
+     * countWays(length)
+     *     = countWays(length - zero)
+     *     + countWays(length - one)
+     *
+     * Base cases:
+     *
+     * length == 0:
+     *     Exactly one way: the empty string.
+     *
+     * length < 0:
+     *     Impossible, so zero ways.
+     *
+     * Time: Exponential in the worst case.
+     * Space: O(high) recursion stack in the worst case.
+     */
+
+    private int countWaysRecursive(
+            int length,
+            int zero,
+            int one) {
+
+        // There is exactly one empty string.
+        if (length == 0) {
+            return 1;
+        }
+
+        // A negative length cannot be constructed.
+        if (length < 0) {
+            return 0;
+        }
+
+        long ways = 0;
+
+        // Assume the last operation appended 'zero' zeros.
+        ways += countWaysRecursive(
+                length - zero,
+                zero,
+                one
+        );
+
+        // Assume the last operation appended 'one' ones.
+        ways += countWaysRecursive(
+                length - one,
+                zero,
+                one
+        );
+
+        // Apply modulo to prevent excessive growth.
+        return (int) (ways % MOD);
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 2: TOP-DOWN DP WITH MEMOIZATION
+     * ============================================================
+     *
+     * The recursive function depends only on the target length
+     * for a fixed pair of zero and one values.
+     *
+     * So we cache:
+     *
+     * memo[length] = number of ways to construct this length.
+     *
+     * A value of -1 means that the state has not been computed.
+     *
+     * Time: O(high)
+     * Space: O(high) memo + O(high) recursion stack.
+     */
+
+    private int countWaysMemoized(
+            int length,
+            int zero,
+            int one,
+            int[] memo) {
+
+        if (length == 0) {
+            return 1;
+        }
+
+        if (length < 0) {
+            return 0;
+        }
+
+        // Return the previously calculated result.
+        if (memo[length] != -1) {
+            return memo[length];
+        }
+
+        long ways = 0;
+
+        // Last operation appended a block of zeros.
+        ways += countWaysMemoized(
+                length - zero,
+                zero,
+                one,
+                memo
+        );
+
+        // Last operation appended a block of ones.
+        ways += countWaysMemoized(
+                length - one,
+                zero,
+                one,
+                memo
+        );
+
+        memo[length] = (int) (ways % MOD);
+
+        return memo[length];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 3: BOTTOM-UP DP / TABULATION
+     * ============================================================
+     *
+     * dp[length] = number of different strings of exactly
+     *              'length' characters.
+     *
+     * Base:
+     * dp[0] = 1
+     *
+     * Transition:
+     * dp[length] =
+     *     dp[length - zero] +
+     *     dp[length - one]
+     *
+     * We process lengths from 1 to high because both dependencies
+     * are smaller than the current length.
+     *
+     * Time: O(high)
+     * Space: O(high)
+     */
+
+    public int countGoodStrings(
+            int low,
+            int high,
+            int zero,
+            int one) {
+
+        int[] dp = new int[high + 1];
+
+        // One way to construct the empty string.
+        dp[0] = 1;
+
+        int answer = 0;
+
+        // Build the number of strings for every length.
+        for (int length = 1; length <= high; length++) {
+
+            long ways = 0;
+
+            // If the last operation appended zeros,
+            // the previous string had length length - zero.
+            if (length >= zero) {
+                ways += dp[length - zero];
+            }
+
+            // If the last operation appended ones,
+            // the previous string had length length - one.
+            if (length >= one) {
+                ways += dp[length - one];
+            }
+
+            // Store the number of strings of this exact length.
+            dp[length] = (int) (ways % MOD);
+
+            // Only lengths between low and high are good.
+            if (length >= low) {
+                answer += dp[length];
+
+                // Keep the running answer within the modulo range.
+                answer %= MOD;
+            }
+        }
+
+        return answer;
+    }
+
+
+    /*
+     * ============================================================
+     * OPTIONAL: TOP-DOWN SOLUTION INCLUDING FINAL RANGE SUM
+     * ============================================================
+     *
+     * This shows how memoization can also solve the complete
+     * problem by calculating each valid length and adding it.
+     *
+     * Note:
+     * Recursion depth may become large when high is 100000.
+     * The bottom-up solution is safer for the actual constraints.
+     */
+
+    public int countGoodStringsMemoized(
+            int low,
+            int high,
+            int zero,
+            int one) {
+
+        int[] memo = new int[high + 1];
+
+        // -1 indicates that a length has not been computed.
+        Arrays.fill(memo, -1);
+
+        int answer = 0;
+
+        for (int length = low; length <= high; length++) {
+
+            answer += countWaysMemoized(
+                    length,
+                    zero,
+                    one,
+                    memo
+            );
+
+            answer %= MOD;
+        }
+
+        return answer;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * COUNT WAYS TO BUILD GOOD STRINGS
  * 

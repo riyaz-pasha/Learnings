@@ -1,3 +1,595 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Longest Palindromic Substring (LeetCode 5)
+ * Given a string `s`, return the longest palindromic substring in `s`.
+ * 
+ * A string is palindromic if it reads the same forward and backward.
+ * A substring is a contiguous non-empty sequence of characters within a string.
+ * 
+ * Constraints:
+ * 1 <= s.length <= 1000
+ * s consists of only digits and English letters.
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests your ability to compare three 
+ * distinct algorithmic paradigms for palindromes and articulate their time/space 
+ * trade-offs clearly.
+ * 
+ * Q: "If multiple palindromic substrings share the maximum length, does it 
+ *     matter which one I return?"
+ * A: No. For example, in "babad", both "bab" and "aba" have length 3 and are 
+ *    valid answers.
+ * 
+ * Q: "Is the input case-sensitive, and can it include digits?"
+ * A: Yes—constraints specify digits and English letters (both uppercase and 
+ *    lowercase), so 'A' != 'a'. Standard character equality (`==`) handles this 
+ *    directly without normalization.
+ * 
+ * Q: "Why is 'Expand Around Center' usually preferred over 2D DP in interviews, 
+ *     even though both run in O(N^2) time?"
+ * A: CRITICAL SENIOR INSIGHT:
+ *    1. Space Efficiency: 2D DP allocates an N x N boolean table using O(N^2) 
+ *       memory (~1 MB for N = 1000), whereas Expand Around Center uses O(1) 
+ *       auxiliary space—just a few integer pointers.
+ *    2. Best/Average-Case Pruning: 2D DP always populates all N*(N+1)/2 states 
+ *       regardless of input. Expand Around Center aborts immediately on the 
+ *       first character mismatch, running in near O(N) time on typical strings 
+ *       with short palindromes.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Every palindrome mirrors itself symmetrically around a central point.
+ *  - Odd-length palindromes (e.g., 'aba') mirror around a single character.
+ *  - Even-length palindromes (e.g., 'abba') mirror around the gap between two 
+ *    adjacent characters.
+ * 
+ * For a string of length N, there are N single-character centers and N - 1 
+ * between-character centers, giving 2N - 1 total centers.
+ * 
+ * At each center, we expand two pointers outward (`leftPointer` and `rightPointer`) 
+ * as long as they stay within bounds and their characters match. Whenever we 
+ * discover a palindrome longer than our best so far, we record its start index 
+ * and length."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Expand Around Center)
+ * ----------------------------------------------------------------------------
+ * Example: inputString = "babad" (length = 5)
+ * 
+ * centerIndex = 0 ('b'):
+ *   - Odd  (0, 0) -> "b" (length 1) -> New Best: start=0, len=1 ("b")
+ *   - Even (0, 1) -> 'b' != 'a' (length 0)
+ * 
+ * centerIndex = 1 ('a'):
+ *   - Odd  (1, 1) -> expand to (0, 2) -> "bab" (length 3) -> New Best: start=0, len=3 ("bab")
+ *   - Even (1, 2) -> 'a' != 'b' (length 0)
+ * 
+ * centerIndex = 2 ('b'):
+ *   - Odd  (2, 2) -> expand to (1, 3) -> "aba" (length 3) -> Ties best (3), keep first
+ *   - Even (2, 3) -> 'b' != 'a' (length 0)
+ * 
+ * centerIndex = 3 ('a'):
+ *   - Odd  (3, 3) -> "a" (length 1)
+ *   - Even (3, 4) -> 'a' != 'd' (length 0)
+ * 
+ * centerIndex = 4 ('d'):
+ *   - Odd  (4, 4) -> "d" (length 1)
+ *   - Even (4, 5) -> out of bounds (length 0)
+ * 
+ * Final Answer: inputString.substring(0, 0 + 3) = "bab".
+ */
+public class LongestPalindromicSubstring {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Generate every possible substring `[startIndex ... endIndex]` and 
+     * recursively verify whether it is a palindrome by comparing outer characters 
+     * and shrinking inward.
+     * 
+     * TIME COMPLEXITY REASONING: O(N^3)
+     * - There are N * (N + 1) / 2 = O(N^2) distinct `(startIndex, endIndex)` pairs.
+     * - For each pair, `isPalindromeRecursive` takes up to O(N / 2) = O(N) recursive 
+     *   steps in the worst case (e.g., a string of identical characters like "aaaa...").
+     * - Multiplying pair count by verification cost gives O(N^2) * O(N) = O(N^3).
+     * 
+     * SPACE COMPLEXITY REASONING: O(N)
+     * - No auxiliary data structures are allocated.
+     * - However, `isPalindromeRecursive` shrinks the range by 2 characters per call, 
+     *   creating a recursion call stack of depth up to N / 2 = O(N).
+     */
+    public String longestPalindromeRecursive(String inputString) {
+        // Handle null or empty inputs defensively
+        if (inputString == null || inputString.isEmpty()) {
+            return "";
+        }
+
+        int stringLength = inputString.length();
+
+        // Track the starting index and length of the longest palindrome found so far.
+        // Any single character at index 0 is trivially a palindrome of length 1.
+        int bestStartIndex = 0;
+        int bestLength = 1;
+
+        // Iterate over every possible starting index of a candidate substring
+        for (int startIndex = 0; startIndex < stringLength; startIndex++) {
+            // Iterate over every possible ending index >= startIndex
+            for (int endIndex = startIndex; endIndex < stringLength; endIndex++) {
+                // Compute the length of the current candidate substring
+                int candidateLength = endIndex - startIndex + 1;
+
+                // Optimization: Only run the expensive palindrome check if this 
+                // candidate can actually beat our current best length
+                if (candidateLength > bestLength) {
+                    boolean isCandidateValid = isPalindromeRecursive(inputString, startIndex, endIndex);
+
+                    if (isCandidateValid) {
+                        bestStartIndex = startIndex;
+                        bestLength = candidateLength;
+                    }
+                }
+            }
+        }
+
+        // Extract and return the longest palindromic substring using the recorded bounds
+        int bestEndExclusive = bestStartIndex + bestLength;
+        return inputString.substring(bestStartIndex, bestEndExclusive);
+    }
+
+    /**
+     * Recursive helper that verifies whether `inputString[leftIndex ... rightIndex]`
+     * is a valid palindrome.
+     */
+    private boolean isPalindromeRecursive(String inputString, int leftIndex, int rightIndex) {
+        // BASE CASE: If pointers meet (odd length) or cross (even length), 
+        // all outer character pairs matched successfully.
+        if (leftIndex >= rightIndex) {
+            return true;
+        }
+
+        // Check if the two outermost characters match
+        char leftChar = inputString.charAt(leftIndex);
+        char rightChar = inputString.charAt(rightIndex);
+
+        if (leftChar != rightChar) {
+            return false;
+        }
+
+        // Outer characters match; recursively verify the remaining inner substring
+        return isPalindromeRecursive(inputString, leftIndex + 1, rightIndex - 1);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Notice that `isPalindromeRecursive("ababa", 0, 4)` checks `(1, 3)` 
+     * and `(2, 2)`, which are the exact same subproblems evaluated when checking 
+     * `startIndex = 1, endIndex = 3`. By caching the boolean result of every 
+     * `(leftIndex, rightIndex)` pair in a 2D `memoTable`, each subproblem is 
+     * solved at most once.
+     * 
+     * TIME COMPLEXITY REASONING: O(N^2)
+     * - There are N^2 possible `(leftIndex, rightIndex)` states in `memoTable`.
+     * - Thanks to memoization, each state transitions in O(1) time (comparing two 
+     *   characters and making at most one recursive lookup).
+     * - The nested loops iterate over O(N^2) pairs, each performing an O(1) 
+     *   amortized lookup -> Total time is O(N^2).
+     * 
+     * SPACE COMPLEXITY REASONING: O(N^2)
+     * - `memoTable` requires an N x N matrix of `Boolean` references -> O(N^2) heap space.
+     * - Recursion stack depth is at most N / 2 -> O(N), which is dominated by O(N^2).
+     */
+    public String longestPalindromeMemo(String inputString) {
+        if (inputString == null || inputString.isEmpty()) {
+            return "";
+        }
+
+        int stringLength = inputString.length();
+
+        // memoTable[left][right] stores:
+        //   null  -> state has not been evaluated yet
+        //   true  -> inputString[left ... right] is a palindrome
+        //   false -> inputString[left ... right] is NOT a palindrome
+        Boolean[][] memoTable = new Boolean[stringLength][stringLength];
+
+        int bestStartIndex = 0;
+        int bestLength = 1;
+
+        for (int startIndex = 0; startIndex < stringLength; startIndex++) {
+            for (int endIndex = startIndex; endIndex < stringLength; endIndex++) {
+                int candidateLength = endIndex - startIndex + 1;
+
+                // Only query the memoized check if this substring is longer than our best
+                if (candidateLength > bestLength) {
+                    boolean isCandidateValid = isPalindromeMemo(inputString, startIndex, endIndex, memoTable);
+
+                    if (isCandidateValid) {
+                        bestStartIndex = startIndex;
+                        bestLength = candidateLength;
+                    }
+                }
+            }
+        }
+
+        int bestEndExclusive = bestStartIndex + bestLength;
+        return inputString.substring(bestStartIndex, bestEndExclusive);
+    }
+
+    /**
+     * Top-down memoized helper to check if `inputString[leftIndex ... rightIndex]`
+     * is a palindrome in O(1) amortized time.
+     */
+    private boolean isPalindromeMemo(String inputString, int leftIndex, int rightIndex, Boolean[][] memoTable) {
+        // Base case: single character or empty interior range is always a palindrome
+        if (leftIndex >= rightIndex) {
+            return true;
+        }
+
+        // Return cached result immediately if this subproblem was already solved
+        if (memoTable[leftIndex][rightIndex] != null) {
+            return memoTable[leftIndex][rightIndex];
+        }
+
+        char leftChar = inputString.charAt(leftIndex);
+        char rightChar = inputString.charAt(rightIndex);
+
+        boolean result;
+        if (leftChar != rightChar) {
+            // Mismatch at the boundaries immediately disqualifies the substring
+            result = false;
+        } else {
+            // Boundaries match; inherit palindrome validity from the inner substring
+            result = isPalindromeMemo(inputString, leftIndex + 1, rightIndex - 1, memoTable);
+        }
+
+        // Store the computed boolean in the cache before returning
+        memoTable[leftIndex][rightIndex] = result;
+        return result;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 2D)
+     * ========================================================================
+     * Idea: Eliminate recursion stack overhead by filling an N x N boolean table 
+     * iteratively. Because `isPalindromeTable[startIndex][endIndex]` depends on 
+     * `isPalindromeTable[startIndex + 1][endIndex - 1]` (row below, column left), 
+     * we iterate `startIndex` BACKWARD from `stringLength - 1` down to `0`, and 
+     * `endIndex` FORWARD from `startIndex` to `stringLength - 1`.
+     * 
+     * TIME COMPLEXITY REASONING: O(N^2)
+     * - The outer loop runs N times (`startIndex` from N - 1 down to 0).
+     * - The inner loop runs up to N times (`endIndex` from `startIndex` to N - 1).
+     * - Inside the inner loop, every operation (char lookup, array read/write) is O(1).
+     * - Total iterations = N * (N + 1) / 2 -> strictly O(N^2).
+     * 
+     * SPACE COMPLEXITY REASONING: O(N^2)
+     * - `isPalindromeTable` is a primitive `boolean[N][N]` grid -> O(N^2) space.
+     * - Unlike Memoization, there is no recursion call stack overhead (O(1) stack).
+     */
+    public String longestPalindromeTabulation(String inputString) {
+        if (inputString == null || inputString.isEmpty()) {
+            return "";
+        }
+
+        int stringLength = inputString.length();
+
+        // isPalindromeTable[start][end] is true iff inputString[start ... end] is a palindrome
+        boolean[][] isPalindromeTable = new boolean[stringLength][stringLength];
+
+        int bestStartIndex = 0;
+        int bestLength = 1;
+
+        // Iterate `startIndex` backward so `startIndex + 1` is already computed
+        for (int startIndex = stringLength - 1; startIndex >= 0; startIndex--) {
+            // Iterate `endIndex` forward so `endIndex - 1` is already computed
+            for (int endIndex = startIndex; endIndex < stringLength; endIndex++) {
+                // Check whether the outer boundary characters match
+                char startChar = inputString.charAt(startIndex);
+                char endChar = inputString.charAt(endIndex);
+                boolean outerCharsMatch = (startChar == endChar);
+
+                // Calculate the inclusive length of the substring [startIndex ... endIndex]
+                int substringLength = endIndex - startIndex + 1;
+
+                // Substrings of length 1 ("a"), 2 ("aa"), or 3 ("aba") only require 
+                // matching outer characters because their interior has 0 or 1 character.
+                boolean isShortSubstring = (substringLength <= 3);
+
+                // For substrings of length >= 4, the inner substring [startIndex + 1 ... endIndex - 1]
+                // must also be a valid palindrome.
+                boolean isInnerCorePalindrome = !isShortSubstring && isPalindromeTable[startIndex + 1][endIndex - 1];
+
+                // Mark as palindrome if outer characters match and the core is valid
+                if (outerCharsMatch && (isShortSubstring || isInnerCorePalindrome)) {
+                    isPalindromeTable[startIndex][endIndex] = true;
+
+                    // Update our global best bounds if we found a strictly longer palindrome
+                    if (substringLength > bestLength) {
+                        bestStartIndex = startIndex;
+                        bestLength = substringLength;
+                    }
+                }
+            }
+        }
+
+        int bestEndExclusive = bestStartIndex + bestLength;
+        return inputString.substring(bestStartIndex, bestEndExclusive);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized Expand Around Center (L4/L5 Interview Target)
+     * ========================================================================
+     * Idea: Instead of storing an N x N table of all substring states, treat 
+     * every index (and every gap between adjacent indices) as a palindrome center 
+     * and expand outward until characters mismatch or boundaries are hit.
+     * 
+     * TIME COMPLEXITY REASONING: O(N^2)
+     * - There are N single-character centers and N - 1 between-character centers, 
+     *   giving 2N - 1 = O(N) total centers.
+     * - For each center, `expandFromCenter` advances `leftPointer` and `rightPointer` 
+     *   at most N / 2 steps outward -> O(N) worst-case work per center.
+     * - Multiplying O(N) centers by O(N) expansion gives O(N^2) worst-case time 
+     *   (e.g., "aaaa..."), while terminating in O(1) per center on random strings.
+     * 
+     * SPACE COMPLEXITY REASONING: O(1) Auxiliary Space
+     * - We only maintain a fixed set of primitive integer variables (`bestStartIndex`, 
+     *   `bestLength`, `leftPointer`, `rightPointer`) regardless of input size.
+     * - (Note: The returned substring itself takes O(N) space for the output string.)
+     */
+    public String longestPalindromeExpandCenter(String inputString) {
+        if (inputString == null || inputString.isEmpty()) {
+            return "";
+        }
+
+        int stringLength = inputString.length();
+        int bestStartIndex = 0;
+        int bestLength = 1;
+
+        for (int centerIndex = 0; centerIndex < stringLength; centerIndex++) {
+            // Case 1: Odd-length palindromes centered at a single character (e.g., "racecar")
+            int oddPalindromeLength = expandFromCenter(inputString, centerIndex, centerIndex);
+
+            // Case 2: Even-length palindromes centered between `centerIndex` and `centerIndex + 1` (e.g., "abba")
+            int evenPalindromeLength = expandFromCenter(inputString, centerIndex, centerIndex + 1);
+
+            // Select the longer palindrome discovered from this center position
+            int currentMaxLength = Math.max(oddPalindromeLength, evenPalindromeLength);
+
+            // If this center produced a new longest palindrome, compute its start index
+            if (currentMaxLength > bestLength) {
+                // Mathematical derivation for both odd and even lengths:
+                // - Odd  (len = 3, center = 1): (3 - 1) / 2 = 1 -> start = 1 - 1 = 0
+                // - Even (len = 4, center = 1): (4 - 1) / 2 = 1 -> start = 1 - 1 = 0
+                int halfLengthBeforeCenter = (currentMaxLength - 1) / 2;
+                bestStartIndex = centerIndex - halfLengthBeforeCenter;
+                bestLength = currentMaxLength;
+            }
+        }
+
+        int bestEndExclusive = bestStartIndex + bestLength;
+        return inputString.substring(bestStartIndex, bestEndExclusive);
+    }
+
+    /**
+     * Expands outward from `[initialLeft ... initialRight]` while characters match
+     * and returns the exact length of the maximal palindrome around this center.
+     */
+    private int expandFromCenter(String inputString, int initialLeft, int initialRight) {
+        int stringLength = inputString.length();
+        int leftPointer = initialLeft;
+        int rightPointer = initialRight;
+
+        // Expand outward one character on each side as long as indices are valid and characters match
+        while (leftPointer >= 0
+                && rightPointer < stringLength
+                && inputString.charAt(leftPointer) == inputString.charAt(rightPointer)) {
+            leftPointer--;
+            rightPointer++;
+        }
+
+        // Loop terminates when `leftPointer` and `rightPointer` have stepped ONE position 
+        // past the valid palindrome boundaries.
+        // Valid palindrome indices are `[leftPointer + 1 ... rightPointer - 1]`.
+        // Length = (rightPointer - 1) - (leftPointer + 1) + 1 = rightPointer - leftPointer - 1.
+        int validPalindromeLength = rightPointer - leftPointer - 1;
+        return validPalindromeLength;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 5: Manacher's Algorithm (L5 Linear-Time Bonus)
+     * ========================================================================
+     * Idea: Expand Around Center re-scans characters inside already-discovered 
+     * palindromes. Manacher's Algorithm eliminates redundant comparisons by:
+     *   1. Inserting boundary delimiters (`#`) between every character so both 
+     *      odd and even palindromes become odd-length palindromes centered on 
+     *      a single array index, plus sentinels (`^` and `$`) to avoid bounds checks.
+     *   2. Tracking the rightmost palindrome window `[currentWindowCenter, currentWindowRightEdge]`.
+     *      Any index `i` inside this window has a symmetric `mirrorIndex` on the 
+     *      left side of `currentWindowCenter`, allowing us to initialize `palindromeRadii[i]` 
+     *      without re-comparing characters already known to match!
+     * 
+     * TIME COMPLEXITY REASONING: O(N)
+     * - Building `transformedChars` takes O(2N + 3) = O(N) time.
+     * - In the main loop, `currentWindowRightEdge` only ever moves strictly to the 
+     *   right. Every execution of the inner `while` loop increments `palindromeRadii[i]` 
+     *   and subsequently pushes `currentWindowRightEdge` forward by 1. Since 
+     *   `currentWindowRightEdge` cannot exceed `2N + 2`, the inner `while` loop 
+     *   executes at most O(N) times TOTAL across the entire algorithm!
+     * 
+     * SPACE COMPLEXITY REASONING: O(N)
+     * - `transformedChars` has size `2N + 3` -> O(N) space.
+     * - `palindromeRadii` has size `2N + 3` -> O(N) space.
+     */
+    public String longestPalindromeManacher(String inputString) {
+        if (inputString == null || inputString.isEmpty()) {
+            return "";
+        }
+
+        int originalLength = inputString.length();
+
+        // Step 1: Transform `inputString` into sentinel-padded delimiter format.
+        // Example: "aba" -> "^#a#b#a#$" (length = 2 * 3 + 3 = 9)
+        int transformedLength = 2 * originalLength + 3;
+        char[] transformedChars = new char[transformedLength];
+        transformedChars[0] = '^'; // Start sentinel (never matches end sentinel '$')
+        transformedChars[transformedLength - 1] = '$'; // End sentinel
+
+        for (int index = 0; index < originalLength; index++) {
+            int hashPosition = 2 * index + 1;
+            int charPosition = 2 * index + 2;
+            transformedChars[hashPosition] = '#';
+            transformedChars[charPosition] = inputString.charAt(index);
+        }
+        // Place trailing '#' before the end sentinel '$'
+        transformedChars[transformedLength - 2] = '#';
+
+        // Step 2: Compute palindrome radius at every index in `transformedChars`.
+        // Because of '#' separators, `palindromeRadii[i]` equals the exact length 
+        // of the corresponding palindrome in `inputString`!
+        int[] palindromeRadii = new int[transformedLength];
+        int currentWindowCenter = 0;
+        int currentWindowRightEdge = 0;
+
+        int maxPalindromeRadius = 0;
+        int maxPalindromeCenter = 0;
+
+        // Loop skips sentinels at index 0 ('^') and index `transformedLength - 1` ('$')
+        for (int index = 1; index < transformedLength - 1; index++) {
+            // Find the symmetric mirror index of `index` across `currentWindowCenter`
+            int mirrorIndex = 2 * currentWindowCenter - index;
+
+            // If `index` lies inside the rightmost known palindrome boundary, we can safely 
+            // reuse its mirror's radius up to the boundary edge without re-checking characters
+            if (index < currentWindowRightEdge) {
+                int distanceToRightEdge = currentWindowRightEdge - index;
+                palindromeRadii[index] = Math.min(distanceToRightEdge, palindromeRadii[mirrorIndex]);
+            }
+
+            // Attempt to expand the palindrome centered at `index` beyond its initial radius.
+            // Sentinels '^' and '$' at the ends prevent out-of-bounds array accesses.
+            while (transformedChars[index + 1 + palindromeRadii[index]]
+                    == transformedChars[index - 1 - palindromeRadii[index]]) {
+                palindromeRadii[index]++;
+            }
+
+            // If this palindrome extends past `currentWindowRightEdge`, update the active window
+            int thisPalindromeRightEdge = index + palindromeRadii[index];
+            if (thisPalindromeRightEdge > currentWindowRightEdge) {
+                currentWindowCenter = index;
+                currentWindowRightEdge = thisPalindromeRightEdge;
+            }
+
+            // Record the global maximum radius and its center index
+            if (palindromeRadii[index] > maxPalindromeRadius) {
+                maxPalindromeRadius = palindromeRadii[index];
+                maxPalindromeCenter = index;
+            }
+        }
+
+        // Step 3: Map `(maxPalindromeCenter, maxPalindromeRadius)` back to indices in `inputString`
+        int leftBoundaryInTransformed = maxPalindromeCenter - maxPalindromeRadius;
+        int originalStartIndex = leftBoundaryInTransformed / 2;
+        int originalEndExclusive = originalStartIndex + maxPalindromeRadius;
+
+        return inputString.substring(originalStartIndex, originalEndExclusive);
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new LongestPalindromicSubstring();
+
+        record TestCase(String input, List<String> validOutputs) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase("babad", List.of("bab", "aba")),         // Odd-length palindrome
+            new TestCase("cbbd", List.of("bb")),                  // Even-length palindrome
+            new TestCase("a", List.of("a")),                      // Single character edge case
+            new TestCase("ac", List.of("a", "c")),                // No multi-char palindrome
+            new TestCase("racecar", List.of("racecar")),          // Entire string is palindrome
+            new TestCase("forgeeksskeegfor", List.of("geeksskeeg")),
+            new TestCase("abacdfgdcaba", List.of("aba"))          // LCS trap test case!
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Input         : \"" + tc.input + "\"");
+            System.out.println("Valid Answers : " + tc.validOutputs);
+
+            System.out.println("Recursive (Brute) : \"" + solver.longestPalindromeRecursive(tc.input) + "\"");
+            System.out.println("Memoization       : \"" + solver.longestPalindromeMemo(tc.input) + "\"");
+            System.out.println("Tabulation 2D     : \"" + solver.longestPalindromeTabulation(tc.input) + "\"");
+            System.out.println("Expand Center     : \"" + solver.longestPalindromeExpandCenter(tc.input) + "\"");
+            System.out.println("Manacher O(N)     : \"" + solver.longestPalindromeManacher(tc.input) + "\"");
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class LongestPalindromeSubstring {
 
     public String longestPalindrome(String s) {

@@ -1,3 +1,542 @@
+import java.util.Arrays;
+
+public class DungeonGame {
+
+    /*
+     * ============================================================
+     * APPROACH 1: PURE RECURSION
+     * ============================================================
+     *
+     * Problem:
+     * Find the minimum initial health required to reach the
+     * bottom-right room from the current room.
+     *
+     * STATE:
+     *
+     * minimumHealthRecursive(dungeon, row, col)
+     *
+     * Returns the minimum health required WHEN ENTERING
+     * dungeon[row][col] to safely reach the princess.
+     *
+     * TRANSITION:
+     *
+     * We can move either:
+     * 1. Right -> (row, col + 1)
+     * 2. Down  -> (row + 1, col)
+     *
+     * Choose the successor requiring less health.
+     *
+     * nextRequiredHealth = min(right, down)
+     *
+     * The current room changes our health by dungeon[row][col].
+     *
+     * requiredHealth = nextRequiredHealth - dungeon[row][col]
+     *
+     * We must always have at least 1 health:
+     *
+     * result = max(1, requiredHealth)
+     *
+     * BASE CASE:
+     *
+     * At the princess's room, we need enough health to survive
+     * that room itself.
+     *
+     * requiredHealth = max(1, 1 - dungeon[row][col])
+     *
+     * INVALID MOVES:
+     *
+     * If we move outside the grid, return a very large value.
+     * This makes an invalid path unattractive when taking min().
+     *
+     * TIME COMPLEXITY:
+     *
+     * O(2^(m+n)) approximately, due to repeated subproblems.
+     *
+     * SPACE COMPLEXITY:
+     *
+     * O(m+n) recursion stack.
+     */
+    public static int minimumHealthRecursive(
+            int[][] dungeon,
+            int row,
+            int col) {
+
+        int m = dungeon.length;
+        int n = dungeon[0].length;
+
+        // Invalid position: cannot take this path.
+        if (row >= m || col >= n) {
+            return Integer.MAX_VALUE / 2;
+        }
+
+        // Princess's room: survive the final room itself.
+        if (row == m - 1 && col == n - 1) {
+            return Math.max(1, 1 - dungeon[row][col]);
+        }
+
+        // Minimum health needed if we move right.
+        int rightRequiredHealth =
+                minimumHealthRecursive(dungeon, row, col + 1);
+
+        // Minimum health needed if we move down.
+        int downRequiredHealth =
+                minimumHealthRecursive(dungeon, row + 1, col);
+
+        // Choose the successor requiring less health.
+        int nextRequiredHealth =
+                Math.min(rightRequiredHealth, downRequiredHealth);
+
+        // Account for the current room's health effect.
+        int requiredHealth =
+                nextRequiredHealth - dungeon[row][col];
+
+        // Knight must have at least 1 health at all times.
+        return Math.max(1, requiredHealth);
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 2: TOP-DOWN DP (MEMOIZATION)
+     * ============================================================
+     *
+     * Same recurrence as pure recursion.
+     *
+     * The difference:
+     *
+     * memo[row][col] stores the answer for each room.
+     *
+     * If the same room is visited again during recursion,
+     * we return its previously calculated answer.
+     *
+     * INITIALIZATION:
+     *
+     * memo[][] = -1
+     *
+     * Since all valid answers are positive, -1 means
+     * the state has not yet been computed.
+     *
+     * TIME COMPLEXITY:
+     *
+     * O(m * n)
+     *
+     * Every room is calculated at most once.
+     * Each room performs constant work apart from its
+     * two recursive calls.
+     *
+     * SPACE COMPLEXITY:
+     *
+     * O(m * n) memoization table
+     * O(m + n) recursion stack
+     */
+    public static int minimumHealthMemoization(int[][] dungeon) {
+
+        int m = dungeon.length;
+        int n = dungeon[0].length;
+
+        int[][] memo = new int[m][n];
+
+        // -1 indicates that the state is not calculated yet.
+        for (int[] row : memo) {
+            Arrays.fill(row, -1);
+        }
+
+        return minimumHealthMemoization(
+                dungeon,
+                0,
+                0,
+                memo
+        );
+    }
+
+    private static int minimumHealthMemoization(
+            int[][] dungeon,
+            int row,
+            int col,
+            int[][] memo) {
+
+        int m = dungeon.length;
+        int n = dungeon[0].length;
+
+        // Invalid position.
+        if (row >= m || col >= n) {
+            return Integer.MAX_VALUE / 2;
+        }
+
+        // Return cached answer if already calculated.
+        if (memo[row][col] != -1) {
+            return memo[row][col];
+        }
+
+        // Base case: princess's room.
+        if (row == m - 1 && col == n - 1) {
+
+            memo[row][col] =
+                    Math.max(1, 1 - dungeon[row][col]);
+
+            return memo[row][col];
+        }
+
+        // Explore the right successor.
+        int rightRequiredHealth =
+                minimumHealthMemoization(
+                        dungeon,
+                        row,
+                        col + 1,
+                        memo
+                );
+
+        // Explore the down successor.
+        int downRequiredHealth =
+                minimumHealthMemoization(
+                        dungeon,
+                        row + 1,
+                        col,
+                        memo
+                );
+
+        // Select the successor requiring minimum health.
+        int nextRequiredHealth =
+                Math.min(rightRequiredHealth, downRequiredHealth);
+
+        // Account for the health effect of the current room.
+        int requiredHealth =
+                nextRequiredHealth - dungeon[row][col];
+
+        // Health cannot be lower than 1.
+        memo[row][col] = Math.max(1, requiredHealth);
+
+        return memo[row][col];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 3: BOTTOM-UP DP (TABULATION)
+     * ============================================================
+     *
+     * STATE:
+     *
+     * dp[row][col] = minimum health required when entering
+     * dungeon[row][col] to safely reach the princess.
+     *
+     * DEPENDENCIES:
+     *
+     * dp[row][col] depends on:
+     *
+     * dp[row][col + 1]     -> Right
+     * dp[row + 1][col]     -> Down
+     *
+     * Therefore, we process the grid in reverse order:
+     *
+     * Rows    : m - 1 down to 0
+     * Columns : n - 1 down to 0
+     *
+     * BASE CASE:
+     *
+     * The destination needs:
+     *
+     * max(1, 1 - dungeon[m - 1][n - 1])
+     *
+     * We can avoid writing a special case for the destination
+     * by using a padded DP table.
+     *
+     * PADDING:
+     *
+     * dp has dimensions (m + 1) x (n + 1).
+     *
+     * We initialize all cells to INF.
+     *
+     * Then:
+     *
+     * dp[m][n - 1] = 1
+     * dp[m - 1][n] = 1
+     *
+     * These two virtual cells represent the health requirement
+     * immediately after reaching the princess's room.
+     *
+     * At the destination, both successors have value 1.
+     *
+     * Thus:
+     *
+     * min(1, 1) = 1
+     *
+     * And the normal transition calculates:
+     *
+     * max(1, 1 - dungeon[m - 1][n - 1])
+     *
+     * TIME COMPLEXITY:
+     *
+     * O(m * n)
+     *
+     * SPACE COMPLEXITY:
+     *
+     * O(m * n)
+     */
+    public static int minimumHealthTabulation(int[][] dungeon) {
+
+        int m = dungeon.length;
+        int n = dungeon[0].length;
+
+        int INF = Integer.MAX_VALUE / 2;
+
+        // Extra row and column simplify boundary conditions.
+        int[][] dp = new int[m + 1][n + 1];
+
+        // Initially, all virtual states are invalid.
+        for (int[] row : dp) {
+            Arrays.fill(row, INF);
+        }
+
+        // Virtual successors of the princess's room.
+        dp[m][n - 1] = 1;
+        dp[m - 1][n] = 1;
+
+        // Process rows from bottom to top.
+        for (int row = m - 1; row >= 0; row--) {
+
+            // Process columns from right to left.
+            for (int col = n - 1; col >= 0; col--) {
+
+                // Minimum health needed by either successor.
+                int nextRequiredHealth =
+                        Math.min(
+                                dp[row + 1][col],
+                                dp[row][col + 1]
+                        );
+
+                // Account for the current room's health effect.
+                int requiredHealth =
+                        nextRequiredHealth - dungeon[row][col];
+
+                // The knight must always have at least 1 health.
+                dp[row][col] = Math.max(1, requiredHealth);
+            }
+        }
+
+        // Minimum initial health required at the entrance.
+        return dp[0][0];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 4: SPACE-OPTIMIZED BOTTOM-UP DP
+     * ============================================================
+     *
+     * OBSERVATION:
+     *
+     * Each cell depends only on:
+     *
+     * 1. The cell below it.
+     * 2. The cell to its right.
+     *
+     * We don't need to retain the entire 2D DP table.
+     *
+     * We can use a 1D array:
+     *
+     * dp[col] = minimum health required at column col
+     *           for the row currently being processed.
+     *
+     * DURING REVERSE ITERATION:
+     *
+     * Before updating dp[col]:
+     *
+     * dp[col]     -> value from the row below
+     * dp[col + 1] -> value from the current row's right
+     *
+     * So:
+     *
+     * nextRequiredHealth = min(dp[col], dp[col + 1])
+     *
+     * Then we overwrite dp[col] with the current answer.
+     *
+     * WHY RIGHT-TO-LEFT?
+     *
+     * If we moved left-to-right, dp[col + 1] would not yet
+     * contain the answer for the current row's right neighbor.
+     *
+     * Right-to-left ensures dp[col + 1] is already updated.
+     *
+     * BOUNDARY HANDLING:
+     *
+     * dp[n - 1] initially represents the virtual successor
+     * immediately after the princess's room.
+     *
+     * We initialize dp[n - 1] = 1.
+     *
+     * For the last row:
+     *
+     * The right boundary dp[n] must be 1 so that the
+     * destination can use the same recurrence.
+     *
+     * For all earlier rows:
+     *
+     * dp[n] = INF because moving right outside the grid
+     * is not a valid path.
+     *
+     * The value from the row below remains in dp[col],
+     * while dp[col + 1] is the right neighbor of this row.
+     *
+     * TIME COMPLEXITY:
+     *
+     * O(m * n)
+     *
+     * SPACE COMPLEXITY:
+     *
+     * O(n)
+     *
+     * This is the practical optimal solution.
+     */
+    public static int minimumHealthOptimized(int[][] dungeon) {
+
+        int m = dungeon.length;
+        int n = dungeon[0].length;
+
+        int INF = Integer.MAX_VALUE / 2;
+
+        // dp[col] stores the health requirement for a column.
+        int[] dp = new int[n + 1];
+
+        // Initially, no valid successor exists.
+        Arrays.fill(dp, INF);
+
+        // Virtual successor to the right of the destination.
+        dp[n] = 1;
+
+        // Process rows from bottom to top.
+        for (int row = m - 1; row >= 0; row--) {
+
+            /*
+             * For the bottom row, dp[n] = 1 allows the
+             * destination to use the normal recurrence.
+             *
+             * For every row above it, moving right beyond
+             * the grid is invalid, so dp[n] must be INF.
+             */
+            if (row != m - 1) {
+                dp[n] = INF;
+            }
+
+            // Process columns from right to left.
+            for (int col = n - 1; col >= 0; col--) {
+
+                /*
+                 * dp[col]:
+                 *     Health requirement from the cell below.
+                 *
+                 * dp[col + 1]:
+                 *     Health requirement from the right cell
+                 *     in the current row.
+                 *
+                 * Choose the smaller requirement.
+                 */
+                int nextRequiredHealth =
+                        Math.min(dp[col], dp[col + 1]);
+
+                // Account for the current room.
+                int requiredHealth =
+                        nextRequiredHealth - dungeon[row][col];
+
+                // Knight must have at least 1 health.
+                dp[col] = Math.max(1, requiredHealth);
+            }
+        }
+
+        // dp[0] contains the answer for the entrance.
+        return dp[0];
+    }
+
+
+    /*
+     * ============================================================
+     * MAIN METHOD: TEST ALL APPROACHES
+     * ============================================================
+     */
+    public static void main(String[] args) {
+
+        int[][] dungeon1 = {
+                {-2, -3,  3},
+                {-5, -10, 1},
+                {10,  30, -5}
+        };
+
+        int[][] dungeon2 = {
+                {0}
+        };
+
+        System.out.println("Example 1:");
+        System.out.println("Recursion      : "
+                + minimumHealthRecursive(dungeon1, 0, 0));
+        System.out.println("Memoization    : "
+                + minimumHealthMemoization(dungeon1));
+        System.out.println("Tabulation     : "
+                + minimumHealthTabulation(dungeon1));
+        System.out.println("Space Optimized: "
+                + minimumHealthOptimized(dungeon1));
+
+        System.out.println();
+
+        System.out.println("Example 2:");
+        System.out.println("Recursion      : "
+                + minimumHealthRecursive(dungeon2, 0, 0));
+        System.out.println("Memoization    : "
+                + minimumHealthMemoization(dungeon2));
+        System.out.println("Tabulation     : "
+                + minimumHealthTabulation(dungeon2));
+        System.out.println("Space Optimized: "
+                + minimumHealthOptimized(dungeon2));
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /*
  * The demons had captured the princess and imprisoned her in the bottom-right
  * corner of a dungeon. The dungeon consists of m x n rooms laid out in a 2D
@@ -213,6 +752,47 @@ class Solution {
  * 
  * Answer: 7
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class DungeonGameAllSolutions {
 

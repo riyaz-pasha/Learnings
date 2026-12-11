@@ -1,3 +1,301 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Best Time to Buy and Sell Stock with Cooldown (LeetCode 309)
+ * You are given an array `prices` where `prices[i]` is the price of a given 
+ * stock on the ith day.
+ * 
+ * Find the maximum profit you can achieve. You may complete as many 
+ * transactions as you like, with one restriction:
+ * - After you sell your stock, you cannot buy stock on the next day 
+ *   (i.e., mandatory 1-day cooldown).
+ * 
+ * Note: You may not engage in multiple transactions simultaneously.
+ * 
+ * Constraints:
+ * 1 <= prices.length <= 5000
+ * 0 <= prices[i] <= 1000
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests how cleanly you can model 
+ * temporal constraints (cooldowns) inside a State Machine.
+ * 
+ * Q: "Why doesn't the Greedy approach from Stock II work here?"
+ * A: Consider `prices = [1, 2, 3, 0, 2]`.
+ *    If you greedily sell on Day 2 (price 3) for a profit of 2, you are forced 
+ *    into a cooldown on Day 3 (price 0)—missing the chance to buy at 0!
+ *    Instead, selling earlier on Day 1 (price 2, profit 1) lets you cool down 
+ *    on Day 2, buy at 0 on Day 3, and sell at 2 on Day 4 for a total profit of 3.
+ *    Local decisions now affect future eligibility, requiring DP.
+ * 
+ * Q: "Can I model the cooldown in two different ways?"
+ * A: YES! Mentioning both models is a strong senior signal:
+ *    1. Index-Jump Model (Top-Down): Keep 2 states (`holding`, `notHolding`), 
+ *       and when you SELL on `day`, simply jump to `day + 2` instead of `day + 1`.
+ *    2. 3-State Machine Model (Bottom-Up): Split "Not Holding" into two distinct 
+ *       states: `SOLD` (just sold today, must cool down tomorrow) and `REST` 
+ *       (not holding and free to buy tomorrow). This cleanly generalizes to 
+ *       arbitrary cooldowns or complex state transitions.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "At the end of any day `i`, we can exist in exactly one of 3 states:
+ *  - HOLD: We currently own a share.
+ *      Transition: Keep holding from yesterday, OR buy today from yesterday's REST.
+ *      `hold[i] = max(hold[i - 1], rest[i - 1] - prices[i])`
+ *  - SOLD: We just sold our share TODAY (entering cooldown).
+ *      Transition: Must have been holding yesterday and sold today.
+ *      `sold[i] = hold[i - 1] + prices[i]`
+ *  - REST: We do not own a share and did NOT sell today (ready to buy).
+ *      Transition: Stay resting from yesterday, OR finish cooldown from yesterday's SOLD.
+ *      `rest[i] = max(rest[i - 1], sold[i - 1])`
+ * 
+ * Because day `i` only depends on day `i - 1`, we can collapse all 3 arrays 
+ * into 3 scalar variables for O(N) time and O(1) space."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (3-State Machine)
+ * ----------------------------------------------------------------------------
+ * Example: prices = [1, 2, 3, 0, 2]
+ * 
+ * Day 0 (p=1): hold = -1, sold =  0, rest = 0
+ * Day 1 (p=2): hold = -1, sold =  1, rest = 0   (sold at 2 -> profit 1)
+ * Day 2 (p=3): hold = -1, sold =  2, rest = 1   (rest inherits Day 1's sold = 1)
+ * Day 3 (p=0): hold =  1, sold = -1, rest = 2   (hold = max(-1, rest(1) - 0) = 1!)
+ * Day 4 (p=2): hold =  1, sold =  3, rest = 2   (sold = hold(1) + 2 = 3!)
+ * 
+ * Final Answer: max(sold, rest) = max(3, 2) = 3.
+ */
+public class BestTimeToBuyAndSellStockWithCooldown {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force - Index-Jump Model)
+     * ========================================================================
+     * Idea: On every day, branch into Skip vs. Act. When we SELL on `day`, 
+     * we enforce the 1-day cooldown by jumping directly to `day + 2`.
+     * 
+     * Time Complexity: O(2^N) - Exponential branching per day.
+     * Space Complexity: O(N) - Maximum depth of the recursion stack.
+     */
+    public int maxProfitRecursive(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+        return solveRecursive(prices, 0, 0);
+    }
+
+    private int solveRecursive(int[] prices, int day, int holding) {
+        // BASE CASE REASONING:
+        // Use `>=` instead of `==` because selling on the last day jumps to `n + 1`.
+        if (day >= prices.length) {
+            return 0;
+        }
+
+        // Universe 1: Do nothing today.
+        int skip = solveRecursive(prices, day + 1, holding);
+
+        // Universe 2: Take action (Buy or Sell).
+        int act;
+        if (holding == 0) {
+            // Buy today -> move to tomorrow holding a stock.
+            act = -prices[day] + solveRecursive(prices, day + 1, 1);
+        } else {
+            // Sell today -> earn prices[day], skip tomorrow (cooldown), resume at day + 2.
+            act = prices[day] + solveRecursive(prices, day + 2, 0);
+        }
+
+        return Math.max(skip, act);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache `(day, holding)` in a 2D array so each state is evaluated once.
+     * 
+     * Time Complexity: O(N * 2) = O(N)
+     * Space Complexity: O(N * 2) for memo + O(N) recursion stack.
+     */
+    public int maxProfitMemo(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int[][] memo = new int[prices.length][2];
+        for (int[] row : memo) Arrays.fill(row, Integer.MIN_VALUE);
+
+        return solveMemo(prices, 0, 0, memo);
+    }
+
+    private int solveMemo(int[] prices, int day, int holding, int[][] memo) {
+        if (day >= prices.length) return 0;
+
+        if (memo[day][holding] != Integer.MIN_VALUE) {
+            return memo[day][holding];
+        }
+
+        int skip = solveMemo(prices, day + 1, holding, memo);
+        int act = (holding == 0)
+                ? -prices[day] + solveMemo(prices, day + 1, 1, memo)
+                : prices[day] + solveMemo(prices, day + 2, 0, memo);
+
+        memo[day][holding] = Math.max(skip, act);
+        return memo[day][holding];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Tabulation 2D - 3-State Machine)
+     * ========================================================================
+     * Idea: Explicitly model the 3 states for every day `i`:
+     *   dp[i][0] = HOLD (currently holding a share)
+     *   dp[i][1] = SOLD (just sold today; must cool down tomorrow)
+     *   dp[i][2] = REST (not holding, not on cooldown; free to buy tomorrow)
+     * 
+     * Time Complexity: O(N)
+     * Space Complexity: O(N)
+     */
+    public int maxProfitTabulation(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int n = prices.length;
+        int[][] dp = new int[n][3];
+
+        // BASE CASE REASONING (Day 0):
+        dp[0][0] = -prices[0]; // HOLD: Bought on day 0
+        dp[0][1] = 0;          // SOLD: Cannot sell on day 0, net 0
+        dp[0][2] = 0;          // REST: Did nothing on day 0
+
+        for (int i = 1; i < n; i++) {
+            // HOLD: Keep holding yesterday's stock, OR buy today from yesterday's REST
+            dp[i][0] = Math.max(dp[i - 1][0], dp[i - 1][2] - prices[i]);
+
+            // SOLD: Must have held yesterday and sold today
+            dp[i][1] = dp[i - 1][0] + prices[i];
+
+            // REST: Stay resting from yesterday, OR finish cooldown from yesterday's SOLD
+            dp[i][2] = Math.max(dp[i - 1][2], dp[i - 1][1]);
+        }
+
+        // Optimal final state cannot be HOLD; take the better of SOLD or REST.
+        return Math.max(dp[n - 1][1], dp[n - 1][2]);
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized 3-State Machine DP (L4/L5 Target)
+     * ========================================================================
+     * Idea: Day `i` ONLY depends on Day `i - 1`. Collapse the `N x 3` table 
+     * into 3 scalar variables: `hold`, `sold`, and `rest`.
+     * 
+     * Time Complexity: O(N) - Single linear pass.
+     * Space Complexity: O(1) - Strictly 3 state variables.
+     */
+    public int maxProfitSpaceOptimized(int[] prices) {
+        if (prices == null || prices.length < 2) return 0;
+
+        int hold = -prices[0];
+        int sold = 0;
+        int rest = 0;
+
+        for (int i = 1; i < prices.length; i++) {
+            int prevHold = hold;
+            int prevSold = sold;
+            int prevRest = rest;
+
+            hold = Math.max(prevHold, prevRest - prices[i]);
+            sold = prevHold + prices[i];
+            rest = Math.max(prevRest, prevSold);
+        }
+
+        return Math.max(sold, rest);
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BestTimeToBuyAndSellStockWithCooldown();
+
+        record TestCase(int[] prices, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{1, 2, 3, 0, 2}, 3),
+            new TestCase(new int[]{1}, 0),
+            new TestCase(new int[]{2, 1, 4}, 3),
+            new TestCase(new int[]{1, 2, 4}, 3),
+            new TestCase(new int[]{7, 6, 4, 3, 1}, 0)
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Prices  : " + Arrays.toString(tc.prices));
+            System.out.println("Expected: " + tc.expected);
+
+            System.out.println("Recursive (Brute) : " + solver.maxProfitRecursive(tc.prices));
+            System.out.println("Memoization       : " + solver.maxProfitMemo(tc.prices));
+            System.out.println("Tabulation 2D     : " + solver.maxProfitTabulation(tc.prices));
+            System.out.println("Space Optimized   : " + solver.maxProfitSpaceOptimized(tc.prices));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BEST TIME TO BUY AND SELL STOCK WITH COOLDOWN
  * 

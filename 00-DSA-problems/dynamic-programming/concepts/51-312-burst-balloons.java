@@ -1,3 +1,339 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Burst Balloons (LeetCode 312)
+ * You are given `n` balloons, indexed from 0 to `n - 1`. Each balloon is 
+ * painted with a number represented by `nums`. You are asked to burst all 
+ * the balloons.
+ * 
+ * If you burst the ith balloon, you get `nums[i - 1] * nums[i] * nums[i + 1]` 
+ * coins. If `i - 1` or `i + 1` goes out of bounds, treat it as a balloon with 
+ * a `1` painted on it.
+ * 
+ * Return the maximum coins you can collect by bursting the balloons wisely.
+ * 
+ * Constraints:
+ * n == nums.length
+ * 1 <= n <= 300
+ * 0 <= nums[i] <= 100
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, Burst Balloons is the ultimate test of **Reverse 
+ * Thinking** in Interval DP.
+ * 
+ * Q: "Why can't I just pick the FIRST balloon `k` to burst, and then solve 
+ *     the left subproblem `(left, k - 1)` and right subproblem `(k + 1, right)`?"
+ * A: CRITICAL SENIOR INSIGHT — SUBPROBLEM DEPENDENCY TRAP:
+ *    If you burst balloon `k` FIRST, the balloons `k - 1` and `k + 1` suddenly 
+ *    become ADJACENT! That means the left subproblem and right subproblem are 
+ *    NO LONGER INDEPENDENT—bursting a balloon on the left changes the neighbor 
+ *    for the right, and vice versa. Standard Interval DP completely breaks.
+ * 
+ * Q: "How do we make the left and right subproblems 100% independent?"
+ * A: **THINK IN REVERSE: Pick the LAST balloon `k` to burst in the interval!**
+ *    Suppose we pad `nums` with virtual boundary balloons of value `1` on both 
+ *    ends: `padded = [1, ...nums..., 1]`.
+ *    For an open interval `(left, right)` (meaning `left` and `right` are the 
+ *    untouched boundary balloons that will NOT be burst yet):
+ *    If balloon `k` (`left < k < right`) is the VERY LAST balloon to be burst 
+ *    inside `(left, right)`:
+ *      1. Every balloon in `(left, k)` was already burst (independently, bounded 
+ *         by `left` and `k`).
+ *      2. Every balloon in `(k, right)` was already burst (independently, bounded 
+ *         by `k` and `right`).
+ *      3. When `k` is finally burst, the ONLY remaining neighbors directly beside 
+ *         it are guaranteed to be `padded[left]` and `padded[right]`!
+ *      4. Therefore, bursting `k` last earns `padded[left] * padded[k] * padded[right]`.
+ * 
+ * Q: "Can the total coins overflow a 32-bit signed integer?"
+ * A: Max single burst = `100 * 100 * 100 = 10^6`. With `n <= 300`, max total 
+ *    coins <= `300 * 10^6 = 3 * 10^8`, which safely fits in a signed `int`.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Pad the array: `padded = [1, nums[0], ..., nums[n - 1], 1]` of length `m = n + 2`.
+ * 
+ * Define `dp[left][right]` as the maximum coins obtainable by bursting ALL 
+ * balloons strictly inside the open interval `(left, right)`—keeping `padded[left]` 
+ * and `padded[right]` intact as boundaries.
+ * 
+ * - BASE CASE: If `right - left <= 1`, there are NO balloons strictly between 
+ *   `left` and `right`. Coins = 0.
+ * 
+ * - RECURRENCE: Try every balloon `k` (`left < k < right`) as the LAST balloon 
+ *   burst in `(left, right)`:
+ *   `dp[left][right] = max_{left < k < right} (
+ *       dp[left][k] + dp[k][right] + padded[left] * padded[k] * padded[right]
+ *   )`
+ * 
+ * Notice how structurally identical this is to 'Minimum Cost to Cut a Stick' 
+ * (LC 1547)—both use padded open intervals `(left, right)` and iterate over 
+ * split point `k`!"
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING
+ * ----------------------------------------------------------------------------
+ * Example: nums = [3, 1, 5, 8]
+ * Padded:  padded = [1, 3, 1, 5, 8, 1]  (indices 0..5)
+ * 
+ * Interval length = 2 (1 balloon strictly inside):
+ *   (0, 2) -> k=1 (val 3): 1 * 3 * 1 = 3
+ *   (1, 3) -> k=2 (val 1): 3 * 1 * 5 = 15
+ *   (2, 4) -> k=3 (val 5): 1 * 5 * 8 = 40
+ *   (3, 5) -> k=4 (val 8): 5 * 8 * 1 = 40
+ * 
+ * Interval length = 3 (2 balloons strictly inside):
+ *   (0, 3) [1, (3, 1), 5]:
+ *     k=1 last: 0 + dp[1][3](15) + 1*3*5(15) = 30
+ *     k=2 last: dp[0][2](3) + 0 + 1*1*5(5)   = 8  -> max = 30
+ *   (1, 4) [3, (1, 5), 8]:
+ *     k=2 last: 0 + dp[2][4](40) + 3*1*8(24) = 64
+ *     k=3 last: dp[1][3](15) + 0 + 3*5*8(120)= 135 -> max = 135
+ *   (2, 5) [1, (5, 8), 1]:
+ *     k=3 last: 0 + dp[3][5](40) + 1*5*1(5)  = 45
+ *     k=4 last: dp[2][4](40) + 0 + 1*8*1(8)  = 48 -> max = 48
+ * 
+ * Continuing up to Interval length = 5 -> (0, 5):
+ *   Best last balloon is k=4 (val 8):
+ *   dp[0][4](159) + dp[4][5](0) + 1 * 8 * 1(8) = 167!
+ */
+public class BurstBalloons {
+
+    /**
+     * Helper: Pad `nums` with `1` at both ends -> `[1, ...nums..., 1]`.
+     */
+    private int[] buildPadded(int[] nums) {
+        int m = nums.length + 2;
+        int[] padded = new int[m];
+        padded[0] = 1;
+        padded[m - 1] = 1;
+        System.arraycopy(nums, 0, padded, 1, nums.length);
+        return padded;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force - Reverse Thinking)
+     * ========================================================================
+     * Idea: For open interval `(left, right)`, try every balloon `k` strictly 
+     * inside as the LAST balloon to burst.
+     * 
+     * Time Complexity: O(N!) / Exponential - Re-evaluates overlapping intervals.
+     * Space Complexity: O(N) - Maximum recursion stack depth.
+     */
+    public int maxCoinsRecursive(int[] nums) {
+        if (nums == null || nums.length == 0) return 0;
+        int[] padded = buildPadded(nums);
+        return solveRecursive(padded, 0, padded.length - 1);
+    }
+
+    private int solveRecursive(int[] padded, int left, int right) {
+        // BASE CASE: No balloons strictly between `left` and `right`.
+        if (right - left <= 1) {
+            return 0;
+        }
+
+        int maxCoins = 0;
+
+        // Try bursting balloon `k` LAST in the open interval (left, right)
+        for (int k = left + 1; k < right; k++) {
+            int coins = solveRecursive(padded, left, k)
+                      + solveRecursive(padded, k, right)
+                      + padded[left] * padded[k] * padded[right];
+            maxCoins = Math.max(maxCoins, coins);
+        }
+
+        return maxCoins;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the maximum coins for each open interval `(left, right)`.
+     * 
+     * Time Complexity: O(N^3) - O(N^2) intervals, each testing up to O(N) choices of `k`.
+     * Space Complexity: O(N^2) - For the memo table + O(N) recursion stack.
+     */
+    public int maxCoinsMemo(int[] nums) {
+        if (nums == null || nums.length == 0) return 0;
+        int[] padded = buildPadded(nums);
+        int m = padded.length;
+
+        int[][] memo = new int[m][m];
+        for (int[] row : memo) Arrays.fill(row, -1);
+
+        return solveMemo(padded, 0, m - 1, memo);
+    }
+
+    private int solveMemo(int[] padded, int left, int right, int[][] memo) {
+        if (right - left <= 1) return 0;
+
+        if (memo[left][right] != -1) {
+            return memo[left][right];
+        }
+
+        int maxCoins = 0;
+        for (int k = left + 1; k < right; k++) {
+            int coins = solveMemo(padded, left, k, memo)
+                      + solveMemo(padded, k, right, memo)
+                      + padded[left] * padded[k] * padded[right];
+            maxCoins = Math.max(maxCoins, coins);
+        }
+
+        memo[left][right] = maxCoins;
+        return maxCoins;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Interval DP Tabulation) - L4/L5 Target
+     * ========================================================================
+     * Idea: Compute `dp[left][right]` in strictly increasing order of interval 
+     * length `len = right - left` (from `len = 2` up to `m - 1`).
+     * 
+     * Because both `(left, k)` and `(k, right)` have strictly smaller lengths 
+     * than `(left, right)`, their optimal values are already finalized.
+     * 
+     * Time Complexity: O(N^3) - For N = 300, ~(300^3)/6 = 4.5 * 10^6 ops (fast).
+     * Space Complexity: O(N^2) - 302 x 302 int matrix (~365 KB).
+     */
+    public int maxCoinsTabulation(int[] nums) {
+        if (nums == null || nums.length == 0) return 0;
+        int[] padded = buildPadded(nums);
+        int m = padded.length;
+
+        // dp[left][right] = max coins from bursting all balloons strictly inside (left, right).
+        // Base cases (right - left <= 1) are already 0 by default in Java.
+        int[][] dp = new int[m][m];
+
+        // Outer loop: interval length (from 2 up to m - 1)
+        for (int len = 2; len < m; len++) {
+            for (int left = 0; left + len < m; left++) {
+                int right = left + len;
+                int boundaryProduct = padded[left] * padded[right];
+                int maxCoins = 0;
+
+                // Evaluate every balloon `k` as the LAST balloon burst in (left, right)
+                for (int k = left + 1; k < right; k++) {
+                    int coins = dp[left][k] + dp[k][right] + boundaryProduct * padded[k];
+                    if (coins > maxCoins) {
+                        maxCoins = coins;
+                    }
+                }
+
+                dp[left][right] = maxCoins;
+            }
+        }
+
+        return dp[0][m - 1];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Note on Space Optimization (L4/L5 Expectation)
+     * ========================================================================
+     * Just like Minimum Cost to Cut a Stick (LC 1547), we CANNOT optimize space 
+     * down to O(N). Computing `dp[left][right]` requires arbitrary earlier columns 
+     * in the same row (`dp[left][k]`) AND arbitrary lower rows in the same column 
+     * (`dp[k][right]`).
+     * 
+     * Note on Zeros (Practical Pruning Optimization):
+     * Since `0 <= nums[i] <= 100`, any balloon with value `0` contributes 0 coins 
+     * when burst and can never increase a neighbor's product. Filtering out `0`s 
+     * before running DP is a clean real-world optimization that shrinks `n` 
+     * without changing the optimal answer!
+     */
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new BurstBalloons();
+
+        record TestCase(int[] nums, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new int[]{3, 1, 5, 8}, 167),
+            new TestCase(new int[]{1, 5}, 10),
+            new TestCase(new int[]{7}, 7),                    // Single balloon
+            new TestCase(new int[]{3, 0, 5, 0, 8}, 160)       // Contains zeros
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Balloons: " + Arrays.toString(tc.nums));
+            System.out.println("Expected: " + tc.expected);
+
+            if (tc.nums.length <= 8) {
+                System.out.println("Recursive (Brute) : " + solver.maxCoinsRecursive(tc.nums));
+            } else {
+                System.out.println("Recursive (Brute) : Skipped (Too slow for N > 8)");
+            }
+
+            System.out.println("Memoization       : " + solver.maxCoinsMemo(tc.nums));
+            System.out.println("Tabulation 2D     : " + solver.maxCoinsTabulation(tc.nums));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * BALLOON BURST PROBLEM - COMPREHENSIVE ANALYSIS
  * 

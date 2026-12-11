@@ -1,3 +1,1048 @@
+import java.util.Arrays;
+import java.util.Comparator;
+
+/**
+ * LeetCode 354 - Russian Doll Envelopes
+ *
+ * Given envelopes[i] = [width, height],
+ * find the maximum number of envelopes that can be nested.
+ *
+ * An envelope can fit inside another envelope if:
+ *
+ * outer.width  > inner.width
+ * outer.height > inner.height
+ *
+ * Rotation is not allowed.
+ *
+ * Example:
+ *
+ * envelopes = [[5,4], [6,4], [6,7], [2,3]]
+ *
+ * Valid nesting:
+ *
+ * [2,3] -> [5,4] -> [6,7]
+ *
+ * Answer = 3
+ *
+ * ============================================================
+ * APPROACHES
+ * ============================================================
+ *
+ * 1. Pure Recursion
+ * 2. Top-Down DP (Memoization)
+ * 3. Bottom-Up DP (O(n^2))
+ * 4. LIS with Binary Search (O(n log n))
+ * 5. LIS with Binary Search + Subsequence Reconstruction
+ *
+ * IMPORTANT:
+ *
+ * Approaches 1, 2, and 3 are useful for understanding DP,
+ * but they are not practical for n = 100,000.
+ *
+ * Approach 4 is the recommended interview solution.
+ *
+ * ============================================================
+ * CORE PROBLEM TRANSFORMATION
+ * ============================================================
+ *
+ * Originally, every envelope has TWO dimensions:
+ *
+ * width and height.
+ *
+ * We need:
+ *
+ * width strictly increasing
+ * AND
+ * height strictly increasing
+ *
+ * This looks like a 2D Longest Increasing Subsequence problem.
+ *
+ * We can simplify it by sorting envelopes by width.
+ *
+ * After sorting by width ascending:
+ *
+ * If we select envelopes with strictly increasing heights,
+ * their widths will also increase, provided we handle
+ * equal widths correctly.
+ *
+ * Therefore, the problem becomes:
+ *
+ * Find the Longest Strictly Increasing Subsequence
+ * of envelope heights.
+ *
+ * ============================================================
+ * CRITICAL SORTING RULE
+ * ============================================================
+ *
+ * Sort by:
+ *
+ * 1. Width ASCENDING
+ * 2. Height DESCENDING when widths are equal
+ *
+ * Comparator:
+ *
+ * width ascending:
+ *     Integer.compare(a[0], b[0])
+ *
+ * height descending:
+ *     Integer.compare(b[1], a[1])
+ *
+ * WHY HEIGHT DESCENDING FOR EQUAL WIDTHS?
+ *
+ * Consider:
+ *
+ * [2,3]
+ * [2,4]
+ * [2,5]
+ *
+ * These envelopes have equal widths.
+ *
+ * None can fit inside another because width must be strictly
+ * greater as well.
+ *
+ * If we sorted heights ascending:
+ *
+ * 3, 4, 5
+ *
+ * LIS would incorrectly choose all three.
+ *
+ * But if we sort heights descending:
+ *
+ * 5, 4, 3
+ *
+ * A strictly increasing LIS can choose at most one.
+ *
+ * This correctly prevents equal-width envelopes
+ * from being included together.
+ *
+ * ============================================================
+ * APPROACH 1: PURE RECURSION
+ * ============================================================
+ *
+ * State:
+ *
+ * solve(currentIndex, previousIndex)
+ *
+ * currentIndex:
+ * The envelope currently being considered.
+ *
+ * previousIndex:
+ * The last envelope selected in the nesting sequence.
+ *
+ * We have two choices:
+ *
+ * OPTION 1: SKIP CURRENT ENVELOPE
+ *
+ * solve(currentIndex + 1, previousIndex)
+ *
+ * OPTION 2: TAKE CURRENT ENVELOPE
+ *
+ * Only if it can fit inside the previous selected envelope:
+ *
+ * solve(currentIndex + 1, currentIndex) + 1
+ *
+ * Since the envelopes are sorted by width ascending,
+ * the remaining condition is:
+ *
+ * envelopes[currentIndex][1] >
+ * envelopes[previousIndex][1]
+ *
+ * Width is already handled by sorting,
+ * with equal-width envelopes ordered descending by height.
+ *
+ * Base Case:
+ *
+ * currentIndex == n
+ *
+ * No envelopes remain.
+ *
+ * Return 0.
+ *
+ * Time Complexity:
+ *
+ * O(2^n) upper bound.
+ *
+ * Space Complexity:
+ *
+ * O(n) recursion stack.
+ */
+
+public class Solution {
+
+    // ========================================================
+    // COMMON SORTING METHOD
+    // ========================================================
+
+    /**
+     * Sort widths ascending.
+     * For equal widths, sort heights descending.
+     *
+     * We create a copy so that the original input
+     * is not modified by these methods.
+     */
+    private int[][] sortEnvelopes(int[][] envelopes) {
+
+        int[][] sorted = new int[envelopes.length][2];
+
+        for (int i = 0; i < envelopes.length; i++) {
+            sorted[i] = envelopes[i].clone();
+        }
+
+        Arrays.sort(
+                sorted,
+                (a, b) -> {
+
+                    // Primary ordering:
+                    // Width ascending.
+                    int widthComparison =
+                            Integer.compare(a[0], b[0]);
+
+                    if (widthComparison != 0) {
+                        return widthComparison;
+                    }
+
+                    // Secondary ordering:
+                    // Height descending for equal widths.
+                    return Integer.compare(b[1], a[1]);
+                }
+        );
+
+        return sorted;
+    }
+
+
+    // ========================================================
+    // APPROACH 1: PURE RECURSION
+    // ========================================================
+
+    public int maxEnvelopesRecursive(int[][] envelopes) {
+
+        if (envelopes == null || envelopes.length == 0) {
+            return 0;
+        }
+
+        int[][] sorted = sortEnvelopes(envelopes);
+
+        return solveRecursive(sorted, 0, -1);
+    }
+
+    private int solveRecursive(
+            int[][] envelopes,
+            int currentIndex,
+            int previousIndex) {
+
+        int n = envelopes.length;
+
+        // No envelopes remain.
+        if (currentIndex == n) {
+            return 0;
+        }
+
+        // ----------------------------------------------------
+        // OPTION 1: SKIP CURRENT ENVELOPE
+        // ----------------------------------------------------
+
+        int skip =
+                solveRecursive(
+                        envelopes,
+                        currentIndex + 1,
+                        previousIndex
+                );
+
+        // ----------------------------------------------------
+        // OPTION 2: TAKE CURRENT ENVELOPE
+        // ----------------------------------------------------
+
+        int take = 0;
+
+        // If previousIndex == -1,
+        // we have not selected any envelope yet.
+        //
+        // Therefore, the current envelope can be selected
+        // as the first envelope.
+        if (previousIndex == -1
+                || envelopes[currentIndex][1]
+                > envelopes[previousIndex][1]) {
+
+            take =
+                    1 + solveRecursive(
+                            envelopes,
+                            currentIndex + 1,
+                            currentIndex
+                    );
+        }
+
+        return Math.max(skip, take);
+    }
+
+
+    // ========================================================
+    // APPROACH 2: TOP-DOWN DP (MEMOIZATION)
+    // ========================================================
+
+    /**
+     * The recursive solution repeatedly computes
+     * the same states.
+     *
+     * State:
+     *
+     * solve(currentIndex, previousIndex)
+     *
+     * We cache the result using:
+     *
+     * memo[currentIndex][previousIndex + 1]
+     *
+     * Why previousIndex + 1?
+     *
+     * previousIndex can be -1 when no envelope has been selected.
+     *
+     * Array indexes cannot be negative.
+     *
+     * So:
+     *
+     * previousIndex = -1 -> column 0
+     * previousIndex =  0 -> column 1
+     * previousIndex =  1 -> column 2
+     *
+     * This gives us n + 1 possible previousIndex states.
+     *
+     * Time Complexity:
+     *
+     * O(n^2)
+     *
+     * There are O(n^2) states and each state
+     * performs constant work apart from recursive lookups.
+     *
+     * Space Complexity:
+     *
+     * O(n^2) memo + O(n) recursion stack.
+     *
+     * WARNING:
+     *
+     * For n = 100,000, an n * n memo array is impossible
+     * to fit into normal memory.
+     *
+     * This approach is for understanding DP,
+     * not for the given maximum constraints.
+     */
+
+    public int maxEnvelopesMemoization(int[][] envelopes) {
+
+        if (envelopes == null || envelopes.length == 0) {
+            return 0;
+        }
+
+        int[][] sorted = sortEnvelopes(envelopes);
+
+        int n = sorted.length;
+
+        // n rows and n + 1 columns.
+        //
+        // The extra column represents previousIndex = -1.
+        int[][] memo = new int[n][n + 1];
+
+        // Zero means not computed.
+        //
+        // Every valid answer for a non-empty suffix
+        // is at least 0, so we use -1 as uncomputed.
+        for (int[] row : memo) {
+            Arrays.fill(row, -1);
+        }
+
+        return solveMemo(sorted, 0, -1, memo);
+    }
+
+    private int solveMemo(
+            int[][] envelopes,
+            int currentIndex,
+            int previousIndex,
+            int[][] memo) {
+
+        int n = envelopes.length;
+
+        if (currentIndex == n) {
+            return 0;
+        }
+
+        // Convert previousIndex into a valid array column.
+        int memoColumn = previousIndex + 1;
+
+        // Return previously computed state.
+        if (memo[currentIndex][memoColumn] != -1) {
+            return memo[currentIndex][memoColumn];
+        }
+
+        // OPTION 1:
+        // Skip current envelope.
+        int skip =
+                solveMemo(
+                        envelopes,
+                        currentIndex + 1,
+                        previousIndex,
+                        memo
+                );
+
+        // OPTION 2:
+        // Take current envelope if it can fit.
+        int take = 0;
+
+        if (previousIndex == -1
+                || envelopes[currentIndex][1]
+                > envelopes[previousIndex][1]) {
+
+            take =
+                    1 + solveMemo(
+                            envelopes,
+                            currentIndex + 1,
+                            currentIndex,
+                            memo
+                    );
+        }
+
+        int result = Math.max(skip, take);
+
+        // Cache the answer.
+        memo[currentIndex][memoColumn] = result;
+
+        return result;
+    }
+
+
+    // ========================================================
+    // APPROACH 3: BOTTOM-UP DP (O(n^2))
+    // ========================================================
+
+    /**
+     * This is the classical LIS dynamic programming solution.
+     *
+     * After sorting:
+     *
+     * dp[i] = length of the longest increasing subsequence
+     *         of heights that ENDS at envelope i.
+     *
+     * Every envelope can form a sequence of length 1
+     * by itself.
+     *
+     * Therefore:
+     *
+     * dp[i] = 1
+     *
+     * For every previous envelope j < i:
+     *
+     * If:
+     *
+     * envelopes[j][1] < envelopes[i][1]
+     *
+     * then envelope i can be placed outside envelope j.
+     *
+     * Transition:
+     *
+     * dp[i] = max(dp[i], dp[j] + 1)
+     *
+     * We must consider all previous envelopes.
+     *
+     * Time Complexity:
+     *
+     * O(n^2)
+     *
+     * Space Complexity:
+     *
+     * O(n)
+     *
+     * This is much better than recursion,
+     * but still too slow for n = 100,000.
+     */
+
+    public int maxEnvelopesTabulation(int[][] envelopes) {
+
+        if (envelopes == null || envelopes.length == 0) {
+            return 0;
+        }
+
+        int[][] sorted = sortEnvelopes(envelopes);
+
+        int n = sorted.length;
+
+        // dp[i] = longest increasing sequence
+        // ending at envelope i.
+        int[] dp = new int[n];
+
+        // Every envelope can be selected individually.
+        Arrays.fill(dp, 1);
+
+        int maximumLength = 1;
+
+        // Consider each envelope as the final envelope
+        // of a possible nesting sequence.
+        for (int currentIndex = 0;
+             currentIndex < n;
+             currentIndex++) {
+
+            // Try every envelope before currentIndex.
+            for (int previousIndex = 0;
+                 previousIndex < currentIndex;
+                 previousIndex++) {
+
+                // Height must strictly increase.
+                //
+                // Width is already handled by sorting.
+                // Equal widths are handled by descending height.
+                if (sorted[previousIndex][1]
+                        < sorted[currentIndex][1]) {
+
+                    // Extend the best sequence ending at previousIndex.
+                    dp[currentIndex] =
+                            Math.max(
+                                    dp[currentIndex],
+                                    dp[previousIndex] + 1
+                            );
+                }
+            }
+
+            maximumLength =
+                    Math.max(
+                            maximumLength,
+                            dp[currentIndex]
+                    );
+        }
+
+        return maximumLength;
+    }
+
+
+    // ========================================================
+    // APPROACH 4: LIS WITH BINARY SEARCH (O(n log n))
+    // ========================================================
+
+    /**
+     * This is the recommended solution.
+     *
+     * After sorting envelopes:
+     *
+     * We only need the Longest Strictly Increasing
+     * Subsequence of heights.
+     *
+     * We use an array:
+     *
+     * tails[length - 1] =
+     * smallest possible ending height of an increasing
+     * subsequence of the given length.
+     *
+     * Example:
+     *
+     * heights = [3, 4, 5, 1, 2, 6]
+     *
+     * Process 3:
+     *
+     * tails = [3]
+     *
+     * Process 4:
+     *
+     * tails = [3, 4]
+     *
+     * Process 5:
+     *
+     * tails = [3, 4, 5]
+     *
+     * Process 1:
+     *
+     * Replace 3 with 1.
+     *
+     * tails = [1, 4, 5]
+     *
+     * Process 2:
+     *
+     * Replace 4 with 2.
+     *
+     * tails = [1, 2, 5]
+     *
+     * Process 6:
+     *
+     * Append 6.
+     *
+     * tails = [1, 2, 5, 6]
+     *
+     * LIS length = 4.
+     *
+     * IMPORTANT:
+     *
+     * tails is NOT necessarily an actual subsequence.
+     *
+     * It stores the smallest possible tail for each
+     * subsequence length.
+     *
+     * WHY DOES THIS HELP?
+     *
+     * A smaller tail gives us more opportunities
+     * to extend a subsequence in the future.
+     *
+     * For each height:
+     *
+     * 1. Find the first tails element >= height.
+     * 2. Replace it with height.
+     * 3. If no such element exists, append height.
+     *
+     * This is LOWER BOUND binary search.
+     *
+     * WHY LOWER BOUND?
+     *
+     * We need a STRICTLY increasing subsequence.
+     *
+     * If height equals an existing tail,
+     * it must replace that tail rather than extend
+     * the sequence.
+     *
+     * Time Complexity:
+     *
+     * Sorting: O(n log n)
+     * LIS:     O(n log n)
+     *
+     * Total: O(n log n)
+     *
+     * Space Complexity:
+     *
+     * O(n) for the sorted copy and tails array.
+     */
+
+    public int maxEnvelopesLIS(int[][] envelopes) {
+
+        if (envelopes == null || envelopes.length == 0) {
+            return 0;
+        }
+
+        // Step 1:
+        // Sort by width ascending and height descending.
+        int[][] sorted = sortEnvelopes(envelopes);
+
+        int n = sorted.length;
+
+        // tails[i] stores the smallest ending height
+        // of an increasing subsequence of length i + 1.
+        int[] tails = new int[n];
+
+        // Current number of subsequence lengths represented.
+        int lisLength = 0;
+
+        // Step 2:
+        // Apply LIS to the heights.
+        for (int[] envelope : sorted) {
+
+            int height = envelope[1];
+
+            // Find the first position whose value >= height.
+            //
+            // This is lower bound binary search.
+            //
+            // It maintains a strictly increasing LIS.
+            int left = 0;
+            int right = lisLength;
+
+            while (left < right) {
+
+                int middle = left + (right - left) / 2;
+
+                if (tails[middle] < height) {
+
+                    // Current tail is smaller.
+                    // We can extend beyond this position.
+                    left = middle + 1;
+
+                } else {
+
+                    // tails[middle] >= height.
+                    //
+                    // This is a possible replacement position.
+                    right = middle;
+                }
+            }
+
+            int position = left;
+
+            // Replace the smallest tail >= height.
+            //
+            // A smaller tail is always preferable
+            // for future subsequence extensions.
+            tails[position] = height;
+
+            // If position == lisLength,
+            // we have extended the longest subsequence.
+            if (position == lisLength) {
+                lisLength++;
+            }
+        }
+
+        return lisLength;
+    }
+
+
+    // ========================================================
+    // APPROACH 5: LIS + BINARY SEARCH + RECONSTRUCTION
+    // ========================================================
+
+    /**
+     * This approach also finds the LIS length in O(n log n),
+     * but additionally reconstructs one actual nesting chain.
+     *
+     * The regular tails array is not itself an actual
+     * subsequence.
+     *
+     * To reconstruct one, we maintain:
+     *
+     * tailsIndex[length - 1] =
+     * index of the envelope currently representing
+     * the smallest tail for this subsequence length.
+     *
+     * previousIndex[i] =
+     * index of the envelope that precedes envelope i
+     * in the reconstructed chain.
+     *
+     * When we place an envelope at position p:
+     *
+     * If p == 0:
+     * It starts a sequence.
+     *
+     * Otherwise:
+     * Its predecessor is tailsIndex[p - 1].
+     *
+     * At the end:
+     *
+     * Start from tailsIndex[lisLength - 1].
+     *
+     * Follow previousIndex backward.
+     *
+     * This gives one actual increasing subsequence.
+     *
+     * Time Complexity:
+     *
+     * O(n log n)
+     *
+     * Space Complexity:
+     *
+     * O(n)
+     */
+
+    public int[][] maxEnvelopesLISWithReconstruction(
+            int[][] envelopes) {
+
+        if (envelopes == null || envelopes.length == 0) {
+            return new int[0][2];
+        }
+
+        int[][] sorted = sortEnvelopes(envelopes);
+
+        int n = sorted.length;
+
+        int[] tails = new int[n];
+
+        // tailsIndex[length - 1] stores the index
+        // of the envelope representing this LIS length.
+        int[] tailsIndex = new int[n];
+
+        // previousIndex[i] stores the predecessor
+        // of envelope i in the reconstructed sequence.
+        int[] previousIndex = new int[n];
+
+        // -1 means there is no predecessor.
+        Arrays.fill(previousIndex, -1);
+
+        int lisLength = 0;
+
+        for (int currentIndex = 0;
+             currentIndex < n;
+             currentIndex++) {
+
+            int height = sorted[currentIndex][1];
+
+            // Lower bound:
+            // Find first tails value >= height.
+            int left = 0;
+            int right = lisLength;
+
+            while (left < right) {
+
+                int middle = left + (right - left) / 2;
+
+                if (tails[middle] < height) {
+                    left = middle + 1;
+                } else {
+                    right = middle;
+                }
+            }
+
+            int position = left;
+
+            // If we are extending a subsequence,
+            // link this envelope to the previous length.
+            if (position > 0) {
+
+                previousIndex[currentIndex] =
+                        tailsIndex[position - 1];
+            }
+
+            // Update the smallest tail for this length.
+            tails[position] = height;
+
+            // Record which envelope represents this length.
+            tailsIndex[position] = currentIndex;
+
+            // Extend LIS if necessary.
+            if (position == lisLength) {
+                lisLength++;
+            }
+        }
+
+        // ----------------------------------------------------
+        // RECONSTRUCT THE ACTUAL NESTING CHAIN
+        // ----------------------------------------------------
+
+        int[] sequenceIndices = new int[lisLength];
+
+        // Start with the final envelope of the longest chain.
+        int currentIndex =
+                tailsIndex[lisLength - 1];
+
+        // Follow predecessor links backwards.
+        for (int position = lisLength - 1;
+             position >= 0;
+             position--) {
+
+            sequenceIndices[position] = currentIndex;
+
+            currentIndex =
+                    previousIndex[currentIndex];
+        }
+
+        // Convert sequence indices into envelope pairs.
+        int[][] result = new int[lisLength][2];
+
+        for (int i = 0; i < lisLength; i++) {
+
+            int index = sequenceIndices[i];
+
+            result[i][0] = sorted[index][0];
+            result[i][1] = sorted[index][1];
+        }
+
+        return result;
+    }
+
+
+    // ========================================================
+    // MAIN METHOD FOR TESTING
+    // ========================================================
+
+    public static void main(String[] args) {
+
+        Solution solution = new Solution();
+
+        int[][] envelopes1 = {
+                {5, 4},
+                {6, 4},
+                {6, 7},
+                {2, 3}
+        };
+
+        int[][] envelopes2 = {
+                {1, 1},
+                {1, 1},
+                {1, 1}
+        };
+
+        int[][] envelopes3 = {
+                {1, 10},
+                {2, 9},
+                {3, 8},
+                {4, 7},
+                {5, 6},
+                {6, 5},
+                {7, 4},
+                {8, 3},
+                {9, 2},
+                {10, 1}
+        };
+
+        System.out.println("Example 1:");
+
+        System.out.println(
+                "Recursive       : "
+                + solution.maxEnvelopesRecursive(envelopes1)
+        );
+
+        System.out.println(
+                "Memoization     : "
+                + solution.maxEnvelopesMemoization(envelopes1)
+        );
+
+        System.out.println(
+                "Tabulation      : "
+                + solution.maxEnvelopesTabulation(envelopes1)
+        );
+
+        System.out.println(
+                "Optimized LIS   : "
+                + solution.maxEnvelopesLIS(envelopes1)
+        );
+
+        // Expected answer: 3
+
+        System.out.println();
+
+        System.out.println("Example 2:");
+
+        System.out.println(
+                "Optimized LIS   : "
+                + solution.maxEnvelopesLIS(envelopes2)
+        );
+
+        // Expected answer: 1
+
+        System.out.println();
+
+        System.out.println("Example 3:");
+
+        System.out.println(
+                "Optimized LIS   : "
+                + solution.maxEnvelopesLIS(envelopes3)
+        );
+
+        // Expected answer: 1
+
+        System.out.println();
+
+        System.out.println("Reconstructed nesting chain:");
+
+        int[][] chain =
+                solution.maxEnvelopesLISWithReconstruction(
+                        envelopes1
+                );
+
+        for (int[] envelope : chain) {
+
+            System.out.println(
+                    "[" + envelope[0] + ", " + envelope[1] + "]"
+            );
+        }
+
+        // One possible answer:
+        //
+        // [2, 3]
+        // [5, 4]
+        // [6, 7]
+    }
+}
+
+/*
+ * ============================================================
+ * COMPLEXITY COMPARISON
+ * ============================================================
+ *
+ * Approach                  Time          Space
+ * ------------------------------------------------------------
+ * Pure Recursion            O(2^n)        O(n) stack
+ * Memoization               O(n^2)        O(n^2) + stack
+ * Tabulation                O(n^2)        O(n)
+ * LIS + Binary Search       O(n log n)    O(n)
+ * LIS + Reconstruction      O(n log n)    O(n)
+ *
+ * ============================================================
+ * INTERVIEW TAKEAWAY
+ * ============================================================
+ *
+ * PATTERN:
+ *
+ * 2D Longest Increasing Subsequence
+ *
+ * TRANSFORMATION:
+ *
+ * Sort envelopes:
+ *
+ * Width ASCENDING
+ * Height DESCENDING for equal widths
+ *
+ * Then find LIS of heights.
+ *
+ * WHY HEIGHT DESCENDING?
+ *
+ * Prevents envelopes with equal widths from being
+ * selected together in an increasing height subsequence.
+ *
+ * DP STATE:
+ *
+ * dp[i] = LIS length ending at envelope i
+ *
+ * TRANSITION:
+ *
+ * dp[i] = max(dp[i], dp[j] + 1)
+ *
+ * if height[j] < height[i]
+ *
+ * OPTIMIZATION:
+ *
+ * Replace O(n^2) LIS DP with binary search on tails.
+ *
+ * BINARY SEARCH:
+ *
+ * Find the first tails value >= current height.
+ *
+ * This is lower bound, not upper bound.
+ *
+ * STRICTLY INCREASING LIS:
+ *
+ * Equal heights must replace existing tails,
+ * not extend the subsequence.
+ *
+ * BEST SOLUTION FOR THE CONSTRAINTS:
+ *
+ * O(n log n) sorting + LIS.
+ */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -575,6 +1620,47 @@ class RussianDollEnvelopes {
  * the 2D problem to 1D. This is a great example of how clever preprocessing
  * (sorting) can simplify a complex problem!
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class RussianDollEnvelopes2 {
 

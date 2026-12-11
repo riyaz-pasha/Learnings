@@ -1,3 +1,977 @@
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Domino and Tromino Tiling (LeetCode 790)
+ * You have two types of tiles: a 2 x 1 domino shape and an L-shaped tromino
+ * (3 squares). You may rotate these shapes freely.
+ * 
+ * Given an integer `n`, return the number of ways to tile a `2 x n` board.
+ * Since the answer may be very large, return it modulo `10^9 + 7`.
+ * 
+ * In a valid tiling, every square on the board must be covered by a tile.
+ * Two tilings are distinct if and only if there exist two 4-directionally
+ * adjacent cells on the board such that in one tiling both squares are
+ * occupied by the same tile, while in the other they are not.
+ * 
+ * Constraints:
+ * 1 <= n <= 1000
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests your ability to model jagged
+ * boundary profiles in a State Machine DP and then derive an algebraic or
+ * matrix-exponentiation optimization.
+ * 
+ * Q: "Why can't we solve this using only completely filled `2 x k` rectangles?"
+ * A: Placing a 3-square L-tromino onto a flat `2 x k` boundary leaves a
+ *    jagged profile where column `k` has ONE square covered and ONE square
+ *    empty. Therefore, our DP state must track both **flat** boundaries and
+ *    **single-cell overhang** boundaries.
+ * 
+ * Q: "Do we need separate states for a top-cell overhang vs. a bottom-cell
+ *     overhang?"
+ * A: CRITICAL SENIOR INSIGHT — VERTICAL SYMMETRY:
+ *    The board is completely symmetric across its horizontal midline. The
+ *    number of ways to cover `2 x k` columns plus the TOP cell of column `k`
+ *    is identical to the number of ways to cover `2 x k` columns plus the
+ *    BOTTOM cell of column `k`. Thus, we only need TWO states per column `k`:
+ *      1. `fullWays[k]`: ways to cover an exact `2 x k` rectangle (columns `0..k-1`).
+ *      2. `partialWays[k]`: ways to cover `2 x k` columns PLUS one specific
+ *         overhang cell (say, the top cell) in column `k` (`2k + 1` squares).
+ * 
+ * Q: "Can intermediate additions overflow a 32-bit `int` before taking modulo?"
+ * A: Yes! `MODULO = 1_000_000_007`. Adding `2 * partialWays + fullWays` can
+ *    reach `~3 * 10^9`, exceeding `Integer.MAX_VALUE` (`2.14 * 10^9`). Using
+ *    64-bit `long` for all state variables and intermediate arithmetic avoids
+ *    signed 32-bit overflow cleanly.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "Define two state functions for column index `k`:
+ * 
+ *  1. `fullWays[k]` (exact `2 x k` board covered, `2k` squares):
+ *     - From `fullWays[k - 1]`: place 1 vertical domino in column `k - 1`.
+ *     - From `fullWays[k - 2]`: place 2 horizontal dominoes across columns `k - 2` and `k - 1`.
+ *     - From `partialWays[k - 2]`: place 1 L-tromino to fill the missing cell
+ *       in column `k - 2` AND both cells in column `k - 1`. Because the overhang
+ *       in column `k - 2` could be either top OR bottom, there are 2 symmetric ways:
+ *       `fullWays[k] = fullWays[k - 1] + fullWays[k - 2] + 2 * partialWays[k - 2]`
+ * 
+ *  2. `partialWays[k]` (`2 x k` board covered PLUS top cell of column `k`, `2k + 1` squares):
+ *     - From `fullWays[k - 1]`: place 1 L-tromino covering both cells of
+ *       column `k - 1` and the top cell of column `k` (1 specific orientation).
+ *     - From `partialWays[k - 1]` (which has bottom cell of `k - 1` covered):
+ *       place 1 horizontal domino across the top cells of columns `k - 1` and `k`.
+ *       `partialWays[k] = fullWays[k - 1] + partialWays[k - 1]`
+ * 
+ *  ALGEBRAIC REDUCTION (L5 Bonus):
+ *  Subtracting `fullWays[k - 1]` from `fullWays[k]` telescopes the `partialWays`
+ *  terms into the remarkably clean 1-state recurrence:
+ *     `dp[k] = 2 * dp[k - 1] + dp[k - 3]`  (for `k >= 3`)"
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (2-State Machine Tabulation)
+ * ----------------------------------------------------------------------------
+ * Base Cases at `k = 0` and `k = 1`:
+ *   k = 0: fullWays[0] = 1 (empty board), partialWays[0] = 0 (no overhang possible)
+ *   k = 1: fullWays[1] = 1 (1 vertical domino), partialWays[1] = 1 (1 L-tromino)
+ * 
+ * Step k = 2:
+ *   - fullWays[2]    = fullWays[1] + fullWays[0] + 2 * partialWays[0]
+ *                    = 1 + 1 + 2(0) = 2  (2 vertical OR 2 horizontal dominoes)
+ *   - partialWays[2] = fullWays[1] + partialWays[1]
+ *                    = 1 + 1 = 2
+ * 
+ * Step k = 3:
+ *   - fullWays[3]    = fullWays[2] + fullWays[1] + 2 * partialWays[1]
+ *                    = 2 + 1 + 2(1) = 5  (Matches Example 1!)
+ *   - partialWays[3] = fullWays[2] + partialWays[2]
+ *                    = 2 + 2 = 4
+ * 
+ * Step k = 4:
+ *   - fullWays[4]    = fullWays[3] + fullWays[2] + 2 * partialWays[2]
+ *                    = 5 + 2 + 2(2) = 11
+ */
+public class DominoAndTrominoTiling {
+
+    private static final int MODULO = 1_000_000_007;
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Directly translate the mutually recursive `fullWays(k)` and
+     * `partialWays(k)` state transitions into recursive methods.
+     * 
+     * TIME COMPLEXITY REASONING: O(3^N) (Exponential)
+     * - Each call to `solveFullRecursive(k)` spawns 3 recursive calls:
+     *   `solveFullRecursive(k - 1)`, `solveFullRecursive(k - 2)`, and
+     *   `solvePartialRecursive(k - 2)`.
+     * - Each call to `solvePartialRecursive(k)` spawns 2 recursive calls:
+     *   `solveFullRecursive(k - 1)` and `solvePartialRecursive(k - 1)`.
+     * - Because overlapping subproblems are re-evaluated from scratch on every
+     *   branch, the recursion tree grows exponentially (~O(2.6^N) to O(3^N)).
+     * 
+     * SPACE COMPLEXITY REASONING: O(N)
+     * - No heap cache arrays are allocated.
+     * - Every recursive step decreases `remainingCols` by 1 or 2, creating a
+     *   maximum recursion call stack depth of `N` frames -> O(N) stack space.
+     */
+    public int numTilingsRecursive(int boardWidth) {
+        if (boardWidth <= 0) {
+            return 0;
+        }
+
+        long totalWays = solveFullRecursive(boardWidth);
+        return (int) (totalWays % MODULO);
+    }
+
+    /**
+     * Recursive helper returning the number of ways to completely tile a
+     * `2 x remainingCols` board with a flat right boundary.
+     */
+    private long solveFullRecursive(int remainingCols) {
+        // Base Case 1: A 2 x 0 empty board has 1 valid tiling (place zero tiles)
+        if (remainingCols == 0) {
+            return 1L;
+        }
+        // Base Case 2: A 2 x 1 board can only be tiled with 1 vertical domino
+        if (remainingCols == 1) {
+            return 1L;
+        }
+
+        // Transition 1: End with 1 vertical domino covering column `remainingCols - 1`
+        long waysWithVerticalDomino = solveFullRecursive(remainingCols - 1);
+
+        // Transition 2: End with 2 stacked horizontal dominoes covering the last 2 columns
+        long waysWithTwoHorizontalDominoes = solveFullRecursive(remainingCols - 2);
+
+        // Transition 3: Complete a jagged overhang from `remainingCols - 2` using an L-tromino.
+        // Multiplied by 2 because the overhang cell can be on either the top or bottom row.
+        long waysWithClosingTromino = 2L * solvePartialRecursive(remainingCols - 2);
+
+        long totalFullWays = (waysWithVerticalDomino + waysWithTwoHorizontalDominoes + waysWithClosingTromino) % MODULO;
+        return totalFullWays;
+    }
+
+    /**
+     * Recursive helper returning the number of ways to tile `2 x remainingCols`
+     * columns PLUS one specific overhang square in column `remainingCols`.
+     */
+    private long solvePartialRecursive(int remainingCols) {
+        // Base Case: Cannot form an overhang at column 0 without placing any tiles
+        if (remainingCols <= 0) {
+            return 0L;
+        }
+
+        // Transition 1: Start from a flat `2 x (remainingCols - 1)` board and place
+        // 1 L-tromino protruding into the target overhang square
+        long waysFromFlatBoard = solveFullRecursive(remainingCols - 1);
+
+        // Transition 2: Start from a jagged board at `remainingCols - 1` (with the opposite
+        // row protruding) and place 1 horizontal domino to shift the overhang forward
+        long waysFromPreviousOverhang = solvePartialRecursive(remainingCols - 1);
+
+        long totalPartialWays = (waysFromFlatBoard + waysFromPreviousOverhang) % MODULO;
+        return totalPartialWays;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the results of `solveFullMemo(k)` and `solvePartialMemo(k)`
+     * in two 1D memoization arrays (`fullMemo` and `partialMemo`) so every
+     * `(column, stateType)` pair is computed at most once.
+     * 
+     * TIME COMPLEXITY REASONING: O(N)
+     * - There are `N + 1` states in `fullMemo` and `N + 1` states in `partialMemo`,
+     *   giving `2 * (N + 1) = O(N)` total states.
+     * - Each state is computed once and transitions in O(1) time (at most 3
+     *   memoized lookups and modular additions) -> O(N) total time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(N)
+     * - `fullMemo` and `partialMemo` each allocate `N + 1` 64-bit `long` elements
+     *   -> O(N) heap space.
+     * - The recursion call stack reaches a maximum depth of `N` frames -> O(N) stack space.
+     */
+    public int numTilingsMemo(int boardWidth) {
+        if (boardWidth <= 0) {
+            return 0;
+        }
+
+        // Cache arrays initialized to -1 to represent unvisited states
+        long[] fullMemo = new long[boardWidth + 1];
+        long[] partialMemo = new long[boardWidth + 1];
+        Arrays.fill(fullMemo, -1L);
+        Arrays.fill(partialMemo, -1L);
+
+        long totalWays = solveFullMemo(boardWidth, fullMemo, partialMemo);
+        return (int) (totalWays % MODULO);
+    }
+
+    /**
+     * Top-down memoized helper for exact `2 x remainingCols` tilings.
+     */
+    private long solveFullMemo(int remainingCols, long[] fullMemo, long[] partialMemo) {
+        if (remainingCols == 0 || remainingCols == 1) {
+            return 1L;
+        }
+
+        // Cache Hit: Return stored result in O(1) time
+        if (fullMemo[remainingCols] != -1L) {
+            return fullMemo[remainingCols];
+        }
+
+        long waysWithVerticalDomino = solveFullMemo(remainingCols - 1, fullMemo, partialMemo);
+        long waysWithTwoHorizontalDominoes = solveFullMemo(remainingCols - 2, fullMemo, partialMemo);
+        long waysWithClosingTromino = 2L * solvePartialMemo(remainingCols - 2, fullMemo, partialMemo);
+
+        long totalFullWays = (waysWithVerticalDomino + waysWithTwoHorizontalDominoes + waysWithClosingTromino) % MODULO;
+
+        fullMemo[remainingCols] = totalFullWays;
+        return totalFullWays;
+    }
+
+    /**
+     * Top-down memoized helper for `2 x remainingCols` tilings with a single-cell overhang.
+     */
+    private long solvePartialMemo(int remainingCols, long[] fullMemo, long[] partialMemo) {
+        if (remainingCols <= 0) {
+            return 0L;
+        }
+
+        // Cache Hit: Return stored result in O(1) time
+        if (partialMemo[remainingCols] != -1L) {
+            return partialMemo[remainingCols];
+        }
+
+        long waysFromFlatBoard = solveFullMemo(remainingCols - 1, fullMemo, partialMemo);
+        long waysFromPreviousOverhang = solvePartialMemo(remainingCols - 1, fullMemo, partialMemo);
+
+        long totalPartialWays = (waysFromFlatBoard + waysFromPreviousOverhang) % MODULO;
+
+        partialMemo[remainingCols] = totalPartialWays;
+        return totalPartialWays;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (2-State Machine Tabulation)
+     * ========================================================================
+     * Idea: Iteratively populate `fullWays[col]` and `partialWays[col]` from
+     * `col = 2` up to `boardWidth`, eliminating recursion stack overhead.
+     * 
+     * TIME COMPLEXITY REASONING: O(N)
+     * - Allocating and initializing the two arrays takes O(N) time.
+     * - The single `for` loop executes `N - 1` iterations (`col` from `2` to `N`),
+     *   performing a fixed number of array lookups and modular additions per step
+     *   -> O(N) total time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(N)
+     * - `fullWays` and `partialWays` allocate two 1D `long[]` arrays of size `N + 1`
+     *   (~16 KB total for N = 1000) -> O(N) heap space.
+     * - Recursion stack space is O(1).
+     */
+    public int numTilingsTabulation(int boardWidth) {
+        if (boardWidth <= 0) {
+            return 0;
+        }
+        if (boardWidth == 1) {
+            return 1;
+        }
+
+        // fullWays[k]    = ways to tile an exact `2 x k` board
+        // partialWays[k] = ways to tile `2 x k` columns plus 1 specific cell in column `k`
+        long[] fullWays = new long[boardWidth + 1];
+        long[] partialWays = new long[boardWidth + 1];
+
+        // Base Cases for columns 0 and 1
+        fullWays[0] = 1L;
+        partialWays[0] = 0L;
+
+        fullWays[1] = 1L;
+        partialWays[1] = 1L;
+
+        // Build solutions iteratively from column 2 up to `boardWidth`
+        for (int col = 2; col <= boardWidth; col++) {
+            long verticalDominoWays = fullWays[col - 1];
+            long horizontalDominoPairWays = fullWays[col - 2];
+            long closingTrominoWays = 2L * partialWays[col - 2];
+
+            fullWays[col] = (verticalDominoWays + horizontalDominoPairWays + closingTrominoWays) % MODULO;
+
+            long openingTrominoWays = fullWays[col - 1];
+            long extendingHorizontalDominoWays = partialWays[col - 1];
+
+            partialWays[col] = (openingTrominoWays + extendingHorizontalDominoWays) % MODULO;
+        }
+
+        return (int) fullWays[boardWidth];
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Space-Optimized State Machine DP (O(1) Space — L4/L5 Target)
+     * ========================================================================
+     * Idea: In Approach 3, computing column `col` ONLY reads values from
+     * columns `col - 1` and `col - 2`. Instead of keeping entire arrays of
+     * length `N + 1`, we maintain four rolling scalar variables:
+     *   - `fullTwoColsBack`    (`fullWays[col - 2]`)
+     *   - `fullOneColBack`     (`fullWays[col - 1]`)
+     *   - `partialTwoColsBack` (`partialWays[col - 2]`)
+     *   - `partialOneColBack`  (`partialWays[col - 1]`)
+     * 
+     * TIME COMPLEXITY REASONING: O(N)
+     * - The single loop runs `N - 1` iterations (`col` from `2` to `N`),
+     *   performing O(1) modular arithmetic per step -> O(N) total time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(1)
+     * - Uses strictly a constant number of primitive `long` variables with
+     *   zero heap allocations -> O(1) space.
+     */
+    public int numTilingsSpaceOptimized(int boardWidth) {
+        if (boardWidth <= 0) {
+            return 0;
+        }
+        if (boardWidth == 1) {
+            return 1;
+        }
+
+        // Rolling state variables seeded with Base Cases for col = 0 and col = 1
+        long fullTwoColsBack = 1L;    // fullWays[0]
+        long fullOneColBack = 1L;     // fullWays[1]
+
+        long partialTwoColsBack = 0L; // partialWays[0]
+        long partialOneColBack = 1L;  // partialWays[1]
+
+        for (int col = 2; col <= boardWidth; col++) {
+            // Compute `fullWays[col]` from states at `col - 1` and `col - 2`
+            long closingTrominoWays = 2L * partialTwoColsBack;
+            long currentFullWays = (fullOneColBack + fullTwoColsBack + closingTrominoWays) % MODULO;
+
+            // Compute `partialWays[col]` from states at `col - 1`
+            long currentPartialWays = (fullOneColBack + partialOneColBack) % MODULO;
+
+            // Slide both two-column windows forward for the next column
+            fullTwoColsBack = fullOneColBack;
+            fullOneColBack = currentFullWays;
+
+            partialTwoColsBack = partialOneColBack;
+            partialOneColBack = currentPartialWays;
+        }
+
+        return (int) fullOneColBack;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 5: Matrix Exponentiation of Linear Recurrence (L5 O(log N) Bonus)
+     * ========================================================================
+     * Idea: By algebraically telescoping `partialWays` out of the 2-state
+     * system, `fullWays[k]` satisfies the 3rd-order homogeneous linear recurrence:
+     *   `dp[k] = 2 * dp[k - 1] + 0 * dp[k - 2] + 1 * dp[k - 3]`  (for `k >= 3`)
+     *   with `dp[0] = 1, dp[1] = 1, dp[2] = 2`.
+     * 
+     * If an interviewer scales the constraint from `n <= 1000` to `n <= 10^18`,
+     * any O(N) DP will Time Limit Exceed. Expressing the transition as a `3 x 3`
+     * matrix multiplication and raising it to power `n - 2` via Binary
+     * Exponentiation solves the problem in O(log N) time!
+     * 
+     * Transition Matrix `T`:
+     *   | dp[k]     |   | 2  0  1 |   | dp[k - 1] |
+     *   | dp[k - 1] | = | 1  0  0 | * | dp[k - 2] |
+     *   | dp[k - 2] |   | 0  1  0 |   | dp[k - 3] |
+     * 
+     * TIME COMPLEXITY REASONING: O(log N)
+     * - Binary exponentiation performs `O(log N)` squarings and multiplications
+     *   of fixed `3 x 3` matrices. Each `3 x 3` matrix multiplication executes
+     *   `3^3 = 27` scalar operations (O(1) time) -> O(log N) total time.
+     * 
+     * SPACE COMPLEXITY REASONING: O(1)
+     * - Allocates only fixed-size `3 x 3` primitive `long` matrices -> O(1) space.
+     */
+    public int numTilingsMatrixExponentiation(int boardWidth) {
+        if (boardWidth <= 0) {
+            return 0;
+        }
+        if (boardWidth == 1) {
+            return 1;
+        }
+        if (boardWidth == 2) {
+            return 2;
+        }
+
+        // 3 x 3 recurrence transition matrix for `dp[k] = 2*dp[k-1] + 0*dp[k-2] + 1*dp[k-3]`
+        long[][] transitionMatrix = {
+            {2L, 0L, 1L},
+            {1L, 0L, 0L},
+            {0L, 1L, 0L}
+        };
+
+        // Raise `transitionMatrix` to the power `(boardWidth - 2)` to advance from
+        // base state vector `[dp[2], dp[1], dp[0]]^T = [2, 1, 1]^T` to `[dp[n], dp[n-1], dp[n-2]]^T`
+        long[][] poweredMatrix = matrixPower(transitionMatrix, boardWidth - 2);
+
+        // Multiply top row of `poweredMatrix` with base state vector `[dp[2]=2, dp[1]=1, dp[0]=1]`
+        long termFromDp2 = (poweredMatrix[0][0] * 2L) % MODULO;
+        long termFromDp1 = (poweredMatrix[0][1] * 1L) % MODULO;
+        long termFromDp0 = (poweredMatrix[0][2] * 1L) % MODULO;
+
+        long result = (termFromDp2 + termFromDp1 + termFromDp0) % MODULO;
+        return (int) result;
+    }
+
+    /**
+     * Computes `baseMatrix ^ exponent` modulo `MODULO` using Binary Exponentiation.
+     */
+    private long[][] matrixPower(long[][] baseMatrix, int exponent) {
+        // Initialize `resultMatrix` as the 3 x 3 Identity Matrix
+        long[][] resultMatrix = {
+            {1L, 0L, 0L},
+            {0L, 1L, 0L},
+            {0L, 0L, 1L}
+        };
+
+        long[][] currentPower = baseMatrix;
+        int remainingExponent = exponent;
+
+        while (remainingExponent > 0) {
+            boolean isLowestBitSet = ((remainingExponent & 1) == 1);
+            if (isLowestBitSet) {
+                resultMatrix = multiply3x3Matrices(resultMatrix, currentPower);
+            }
+
+            currentPower = multiply3x3Matrices(currentPower, currentPower);
+            remainingExponent >>= 1;
+        }
+
+        return resultMatrix;
+    }
+
+    /**
+     * Multiplies two `3 x 3` matrices modulo `MODULO`.
+     */
+    private long[][] multiply3x3Matrices(long[][] leftMatrix, long[][] rightMatrix) {
+        long[][] product = new long[3][3];
+
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                long cellSum = 0L;
+                for (int k = 0; k < 3; k++) {
+                    long termProduct = (leftMatrix[row][k] * rightMatrix[k][col]) % MODULO;
+                    cellSum = (cellSum + termProduct) % MODULO;
+                }
+                product[row][col] = cellSum;
+            }
+        }
+
+        return product;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new DominoAndTrominoTiling();
+
+        record TestCase(int n, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(1, 1),             // Example 2: 1 vertical domino
+            new TestCase(2, 2),             // 2 vertical or 2 horizontal dominoes
+            new TestCase(3, 5),             // Example 1: 5 distinct tilings
+            new TestCase(4, 11),            // 4th Domino-Tromino number
+            new TestCase(5, 24),            // 5th Domino-Tromino number
+            new TestCase(30, 312342182),    // Tests modulo 10^9 + 7 arithmetic
+            new TestCase(1000, 979232805)   // Upper constraint boundary
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Board (2 x n) : 2 x " + tc.n);
+            System.out.println("Expected      : " + tc.expected);
+
+            // Guard plain recursion against exponential O(3^N) blowup on larger n
+            if (tc.n <= 15) {
+                System.out.println("Recursive (Brute)  : " + solver.numTilingsRecursive(tc.n));
+            } else {
+                System.out.println("Recursive (Brute)  : Skipped (Exponential O(3^N) for n > 15)");
+            }
+
+            System.out.println("Memoization        : " + solver.numTilingsMemo(tc.n));
+            System.out.println("Tabulation 1D      : " + solver.numTilingsTabulation(tc.n));
+            System.out.println("Space Optimized    : " + solver.numTilingsSpaceOptimized(tc.n));
+            System.out.println("Matrix Exp O(logN) : " + solver.numTilingsMatrixExponentiation(tc.n));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Arrays;
+
+public class DominoAndTrominoTiling {
+
+    private static final int MOD = 1_000_000_007;
+
+    /*
+     * ============================================================
+     * APPROACH 1: PURE RECURSION
+     * ============================================================
+     *
+     * State:
+     *
+     *     solve(n) = number of ways to completely tile a 2 x n board
+     *
+     * Recurrence:
+     *
+     *     solve(n) = 2 * solve(n - 1) + solve(n - 3)
+     *
+     * Base cases:
+     *
+     *     solve(0) = 1
+     *     solve(1) = 1
+     *     solve(2) = 2
+     *
+     * Why n - 3?
+     *
+     * The final part of the tiling can be formed by:
+     *
+     *     1. Extending a complete board of width n - 1.
+     *        There are two ways to extend certain arrangements,
+     *        which leads to the factor 2 * solve(n - 1).
+     *
+     *     2. Extending a complete board of width n - 3 using
+     *        the special tromino configurations.
+     *
+     * This is the compact recurrence derived from the
+     * complete-board and gap-state DP.
+     *
+     * Time Complexity:
+     *     Exponential due to repeated subproblems.
+     *
+     * Space Complexity:
+     *     O(n) recursion stack.
+     */
+    public static int numTilingsRecursion(int n) {
+
+        if (n == 0) {
+            return 1;
+        }
+
+        if (n == 1) {
+            return 1;
+        }
+
+        if (n == 2) {
+            return 2;
+        }
+
+        long result =
+                2L * numTilingsRecursion(n - 1)
+                + numTilingsRecursion(n - 3);
+
+        return (int) (result % MOD);
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 2: TOP-DOWN DP (MEMOIZATION)
+     * ============================================================
+     *
+     * Pure recursion repeatedly calculates the same values.
+     *
+     * For example:
+     *
+     *     solve(5) calls solve(4) and solve(2)
+     *     solve(4) calls solve(3) and solve(1)
+     *     solve(3) calls solve(2) and solve(0)
+     *
+     *     solve(2) is calculated multiple times.
+     *
+     * Store the answer for each n after calculating it.
+     *
+     * memo[n] = number of ways to tile a 2 x n board
+     *
+     * Time Complexity:
+     *     O(n)
+     *
+     * Space Complexity:
+     *     O(n) memo + O(n) recursion stack
+     *     Overall O(n).
+     */
+    public static int numTilingsMemoization(int n) {
+
+        long[] memo = new long[n + 1];
+
+        // -1 means the state has not been calculated yet.
+        Arrays.fill(memo, -1);
+
+        return (int) solveMemo(n, memo);
+    }
+
+    private static long solveMemo(int n, long[] memo) {
+
+        if (n == 0) {
+            return 1;
+        }
+
+        if (n == 1) {
+            return 1;
+        }
+
+        if (n == 2) {
+            return 2;
+        }
+
+        if (memo[n] != -1) {
+            return memo[n];
+        }
+
+        memo[n] = (
+                2L * solveMemo(n - 1, memo)
+                + solveMemo(n - 3, memo)
+        ) % MOD;
+
+        return memo[n];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 3: BOTTOM-UP DP (TABULATION)
+     * ============================================================
+     *
+     * dp[n] = number of ways to tile a 2 x n board
+     *
+     * Base cases:
+     *
+     *     dp[0] = 1
+     *     dp[1] = 1
+     *     dp[2] = 2
+     *
+     * Transition:
+     *
+     *     dp[n] = 2 * dp[n - 1] + dp[n - 3]
+     *
+     * We calculate from left to right because each state
+     * depends on smaller values.
+     *
+     * MOD is required because the number of tilings grows
+     * very rapidly and can exceed the int/long range.
+     *
+     * Time Complexity:
+     *     O(n)
+     *
+     * Space Complexity:
+     *     O(n)
+     */
+    public static int numTilingsTabulation(int n) {
+
+        long[] dp = new long[n + 1];
+
+        dp[0] = 1;
+
+        if (n >= 1) {
+            dp[1] = 1;
+        }
+
+        if (n >= 2) {
+            dp[2] = 2;
+        }
+
+        for (int width = 3; width <= n; width++) {
+
+            // Multiply by 2 using long to avoid intermediate int overflow.
+            dp[width] = (
+                    2L * dp[width - 1]
+                    + dp[width - 3]
+            ) % MOD;
+        }
+
+        return (int) dp[n];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 4: SPACE-OPTIMIZED DP
+     * ============================================================
+     *
+     * Recurrence:
+     *
+     *     dp[n] = 2 * dp[n - 1] + dp[n - 3]
+     *
+     * To calculate dp[n], we only need:
+     *
+     *     dp[n - 1]
+     *     dp[n - 3]
+     *
+     * We do not need to keep the entire array.
+     *
+     * Maintain:
+     *
+     *     threeBack = dp[n - 3]
+     *     oneBack   = dp[n - 1]
+     *
+     * We also need dp[n - 2] to correctly shift the variables
+     * as the loop progresses.
+     *
+     * Variables:
+     *
+     *     dp0 = dp[width - 3]
+     *     dp1 = dp[width - 2]
+     *     dp2 = dp[width - 1]
+     *
+     * Current:
+     *
+     *     current = 2 * dp2 + dp0
+     *
+     * Shift:
+     *
+     *     dp0 = dp1
+     *     dp1 = dp2
+     *     dp2 = current
+     *
+     * Time Complexity:
+     *     O(n)
+     *
+     * Space Complexity:
+     *     O(1)
+     */
+    public static int numTilingsSpaceOptimized(int n) {
+
+        if (n == 0) {
+            return 1;
+        }
+
+        if (n == 1) {
+            return 1;
+        }
+
+        if (n == 2) {
+            return 2;
+        }
+
+        // Initially these represent dp[0], dp[1], and dp[2].
+        long dp0 = 1;
+        long dp1 = 1;
+        long dp2 = 2;
+
+        for (int width = 3; width <= n; width++) {
+
+            long current = (
+                    2L * dp2 + dp0
+            ) % MOD;
+
+            // Shift the rolling window by one position.
+            dp0 = dp1;
+            dp1 = dp2;
+            dp2 = current;
+        }
+
+        return (int) dp2;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 5: TWO-STATE DP WITH GAPS
+     * ============================================================
+     *
+     * This approach is useful for understanding the geometry
+     * of the problem rather than memorizing the compact recurrence.
+     *
+     * full[n] = number of ways to completely tile a 2 x n board
+     *
+     * gap[n] = number of ways to tile a 2 x n region while
+     *          leaving one cell missing in the final column
+     *
+     * Base cases:
+     *
+     *     full[0] = 1
+     *     full[1] = 1
+     *     full[2] = 2
+     *
+     *     gap[1] = 1
+     *
+     * Gap transition:
+     *
+     *     gap[n] = full[n - 1] + gap[n - 1]
+     *
+     * Full transition:
+     *
+     *     full[n] = full[n - 1]
+     *               + full[n - 2]
+     *               + 2 * gap[n - 1]
+     *
+     * The factor 2 represents the two mirrored orientations
+     * of the partial tromino configuration.
+     *
+     * Time Complexity:
+     *     O(n)
+     *
+     * Space Complexity:
+     *     O(n)
+     */
+    public static int numTilingsTwoStateDP(int n) {
+
+        long[] full = new long[n + 1];
+        long[] gap = new long[n + 1];
+
+        full[0] = 1;
+
+        if (n >= 1) {
+            full[1] = 1;
+            gap[1] = 1;
+        }
+
+        if (n >= 2) {
+            full[2] = 2;
+        }
+
+        for (int width = 2; width <= n; width++) {
+
+            // A gap configuration can be extended from either
+            // a complete board of width width - 1 or a prior gap.
+            if (width >= 2) {
+                gap[width] = (
+                        full[width - 1]
+                        + gap[width - 1]
+                ) % MOD;
+            }
+
+            if (width >= 3) {
+
+                // Complete the board by adding:
+                // 1. A vertical domino
+                // 2. Two horizontal dominoes
+                // 3. One of the two mirrored gap completions
+                full[width] = (
+                        full[width - 1]
+                        + full[width - 2]
+                        + 2L * gap[width - 1]
+                ) % MOD;
+            }
+        }
+
+        return (int) full[n];
+    }
+
+
+    public static void main(String[] args) {
+
+        System.out.println(numTilingsRecursion(3));             // 5
+        System.out.println(numTilingsMemoization(3));           // 5
+        System.out.println(numTilingsTabulation(3));             // 5
+        System.out.println(numTilingsSpaceOptimized(3));         // 5
+        System.out.println(numTilingsTwoStateDP(3));             // 5
+
+        System.out.println(numTilingsSpaceOptimized(1));         // 1
+        System.out.println(numTilingsSpaceOptimized(2));         // 2
+        System.out.println(numTilingsSpaceOptimized(4));         // 11
+        System.out.println(numTilingsSpaceOptimized(5));         // 24
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class DominoAndTrominoTiling1 {
 
     public int numTilings(int n) {
@@ -261,6 +1235,51 @@ class DominoAndTrominoTiling3 {
  * dp[i][1] = ways to tile up to column i with gap on top
  * dp[i][2] = ways to tile up to column i with gap on bottom
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class DominoAndTrominoTiling {

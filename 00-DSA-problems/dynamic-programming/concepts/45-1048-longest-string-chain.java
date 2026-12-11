@@ -1,3 +1,356 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * ============================================================================
+ * PROBLEM STATEMENT: Longest String Chain (LeetCode 1048)
+ * Given an array of `words` where each word consists of lowercase English 
+ * letters, `wordA` is a predecessor of `wordB` iff we can insert exactly ONE 
+ * letter anywhere in `wordA` (without reordering) to make `wordB`.
+ * 
+ * Return the length of the longest possible word chain chosen from `words`.
+ * 
+ * Constraints:
+ * 1 <= words.length <= 1000
+ * 1 <= words[i].length <= 16
+ * words[i] only consists of lowercase English letters.
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 1. INTERVIEW APPROACH & CLARIFYING QUESTIONS
+ * ----------------------------------------------------------------------------
+ * In an L4/L5 interview, this problem tests two key insights:
+ * 
+ * Q: "Should I generate successors by inserting 26 letters at each position, 
+ *     or generate predecessors by deleting 1 letter at each position?"
+ * A: Always DELETE (work backward from `wordB` -> `wordA`).
+ *    - Inserting tries `(L + 1) * 26` candidates per word (~442 for L=16).
+ *    - Deleting tries at most `L` candidates per word (<= 16).
+ * 
+ * Q: "Can `words` contain duplicates?"
+ * A: The constraints don't explicitly forbid duplicates. Using a `HashSet` or 
+ *    overwriting `dp.put(word, ...)` naturally handles duplicates safely 
+ *    without inflating chain lengths (since a word cannot be its own predecessor).
+ * 
+ * Q: "Can we eliminate the O(N log N) sort?"
+ * A: CRITICAL SENIOR INSIGHT: Because `1 <= words[i].length <= 16`, we can 
+ *    bucket words into 17 length buckets (`List<String>[17]`) in O(N) time 
+ *    instead of sorting! Furthermore, when computing length `L`, we ONLY need 
+ *    the DP map from length `L - 1`, allowing us to discard older lengths.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. RESTATING THE PROBLEM & IDENTIFYING THE SOLUTION
+ * ----------------------------------------------------------------------------
+ * "This is a DAG Longest Path / LIS variant where edges only exist between 
+ * words of length `L - 1` and length `L`.
+ * 
+ * State: `dp[word]` = length of the longest string chain ENDING at `word`.
+ * Transition:
+ *   For every `i` from `0` to `word.length() - 1`:
+ *     `pred = word.substring(0, i) + word.substring(i + 1)`
+ *     If `pred` exists in `dp`:
+ *       `dp[word] = max(dp[word], dp[pred] + 1)`
+ * 
+ * Base Case: Every word by itself forms a chain of length 1."
+ *
+ * ----------------------------------------------------------------------------
+ * 3. VISUALIZATION & TRACING (Bottom-Up Tabulation)
+ * ----------------------------------------------------------------------------
+ * Example: words = ["a", "b", "ba", "bca", "bda", "bdca"]
+ * 
+ * Length 1:
+ *   "a" -> dp["a"] = 1
+ *   "b" -> dp["b"] = 1
+ * Length 2:
+ *   "ba" -> drop 'b' ("a": 1), drop 'a' ("b": 1) -> dp["ba"] = 2
+ * Length 3:
+ *   "bca" -> drop 'c' ("ba": 2) -> dp["bca"] = 3
+ *   "bda" -> drop 'd' ("ba": 2) -> dp["bda"] = 3
+ * Length 4:
+ *   "bdca" -> drop 'c' ("bda": 3), drop 'd' ("bca": 3) -> dp["bdca"] = 4
+ * 
+ * Global Max = 4.
+ */
+public class LongestStringChain {
+
+    /**
+     * ========================================================================
+     * APPROACH 1: Plain Recursion (Brute Force)
+     * ========================================================================
+     * Idea: Start from every word and recursively delete 1 character at a time 
+     * to find the longest chain ending at that word.
+     * 
+     * Time Complexity: O(N * L!) in the worst case without memoization.
+     * Space Complexity: O(N + L) - HashSet + recursion stack depth (max 16).
+     */
+    public int longestStrChainRecursive(String[] words) {
+        if (words == null || words.length == 0) return 0;
+
+        Set<String> wordSet = new HashSet<>(Arrays.asList(words));
+        int maxChain = 0;
+
+        for (String word : words) {
+            maxChain = Math.max(maxChain, solveRecursive(word, wordSet));
+        }
+        return maxChain;
+    }
+
+    private int solveRecursive(String word, Set<String> wordSet) {
+        int maxLen = 1;
+        StringBuilder sb = new StringBuilder(word);
+
+        for (int i = 0; i < word.length(); i++) {
+            char removed = sb.charAt(i);
+            sb.deleteCharAt(i);
+            String pred = sb.toString();
+
+            if (wordSet.contains(pred)) {
+                maxLen = Math.max(maxLen, 1 + solveRecursive(pred, wordSet));
+            }
+            sb.insert(i, removed); // Restore for next iteration
+        }
+        return maxLen;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 2: Top-Down Dynamic Programming (Memoization)
+     * ========================================================================
+     * Idea: Cache the longest chain ending at each `word` in a HashMap so 
+     * every word in `words` is evaluated at most once.
+     * 
+     * Time Complexity: O(N * L^2) - N words, L deletions each, O(L) string build/hash.
+     * Space Complexity: O(N * L) - For `wordSet` and `memo`.
+     */
+    public int longestStrChainMemo(String[] words) {
+        if (words == null || words.length == 0) return 0;
+
+        Set<String> wordSet = new HashSet<>(Arrays.asList(words));
+        Map<String, Integer> memo = new HashMap<>();
+        int maxChain = 0;
+
+        for (String word : words) {
+            maxChain = Math.max(maxChain, solveMemo(word, wordSet, memo));
+        }
+        return maxChain;
+    }
+
+    private int solveMemo(String word, Set<String> wordSet, Map<String, Integer> memo) {
+        if (memo.containsKey(word)) {
+            return memo.get(word);
+        }
+
+        int maxLen = 1;
+        StringBuilder sb = new StringBuilder(word);
+
+        for (int i = 0; i < word.length(); i++) {
+            char removed = sb.charAt(i);
+            sb.deleteCharAt(i);
+            String pred = sb.toString();
+
+            if (wordSet.contains(pred)) {
+                maxLen = Math.max(maxLen, 1 + solveMemo(pred, wordSet, memo));
+            }
+            sb.insert(i, removed);
+        }
+
+        memo.put(word, maxLen);
+        return maxLen;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 3: Bottom-Up Dynamic Programming (Sorting + Tabulation)
+     * ========================================================================
+     * Idea: Sort `words` by length ascending to guarantee topological order: 
+     * all predecessors of length `L - 1` are finalized before any word of 
+     * length `L` is processed.
+     * 
+     * Time Complexity: O(N log N + N * L^2)
+     * Space Complexity: O(N * L) - For the `dp` HashMap.
+     */
+    public int longestStrChainTabulation(String[] words) {
+        if (words == null || words.length == 0) return 0;
+
+        String[] sorted = words.clone();
+        Arrays.sort(sorted, (a, b) -> Integer.compare(a.length(), b.length()));
+
+        Map<String, Integer> dp = new HashMap<>();
+        int globalMax = 1;
+
+        for (String word : sorted) {
+            int best = 1;
+            StringBuilder sb = new StringBuilder(word);
+
+            for (int i = 0; i < word.length(); i++) {
+                char removed = sb.charAt(i);
+                sb.deleteCharAt(i);
+                String pred = sb.toString();
+
+                Integer predLen = dp.get(pred);
+                if (predLen != null) {
+                    best = Math.max(best, predLen + 1);
+                }
+                sb.insert(i, removed);
+            }
+
+            dp.put(word, best);
+            globalMax = Math.max(globalMax, best);
+        }
+
+        return globalMax;
+    }
+
+    /**
+     * ========================================================================
+     * APPROACH 4: Bucketed + Rolling-Map DP (L4/L5 Target)
+     * ========================================================================
+     * Idea: Exploit the constraint `1 <= words[i].length <= 16`:
+     *  1. Replace O(N log N) sorting with O(N) length-bucketing (`buckets[1..16]`).
+     *  2. Since words of length `L` ONLY depend on words of length `L - 1`, 
+     *     maintain only `prevLenMap` and `currLenMap`, discarding older lengths.
+     * 
+     * Time Complexity: O(N * L^2) - Eliminates O(N log N) sort overhead.
+     * Space Complexity: O(N) for buckets; DP state only holds 2 adjacent length tiers.
+     */
+    public int longestStrChainBucketed(String[] words) {
+        if (words == null || words.length == 0) return 0;
+
+        final int MAX_LEN = 16;
+        @SuppressWarnings("unchecked")
+        List<String>[] buckets = new ArrayList[MAX_LEN + 1];
+        for (int len = 1; len <= MAX_LEN; len++) {
+            buckets[len] = new ArrayList<>();
+        }
+
+        for (String word : words) {
+            buckets[word.length()].add(word);
+        }
+
+        Map<String, Integer> prevLenMap = new HashMap<>();
+        int globalMax = 1;
+
+        for (int len = 1; len <= MAX_LEN; len++) {
+            if (buckets[len].isEmpty()) {
+                // Gap in lengths means no word of length `len + 1` can chain from `len`
+                prevLenMap.clear();
+                continue;
+            }
+
+            Map<String, Integer> currLenMap = new HashMap<>();
+
+            for (String word : buckets[len]) {
+                int best = 1;
+
+                // Only probe predecessors if the previous length bucket wasn't empty
+                if (!prevLenMap.isEmpty()) {
+                    StringBuilder sb = new StringBuilder(word);
+                    for (int i = 0; i < len; i++) {
+                        char removed = sb.charAt(i);
+                        sb.deleteCharAt(i);
+                        Integer predLen = prevLenMap.get(sb.toString());
+                        if (predLen != null) {
+                            best = Math.max(best, predLen + 1);
+                        }
+                        sb.insert(i, removed);
+                    }
+                }
+
+                currLenMap.put(word, best);
+                globalMax = Math.max(globalMax, best);
+            }
+
+            // Advance rolling window: drop length `len - 1`, keep only `len`
+            prevLenMap = currLenMap;
+        }
+
+        return globalMax;
+    }
+
+    /**
+     * ========================================================================
+     * MAIN METHOD FOR TESTING
+     * ========================================================================
+     */
+    public static void main(String[] args) {
+        var solver = new LongestStringChain();
+
+        record TestCase(String[] words, int expected) {}
+
+        List<TestCase> testCases = Arrays.asList(
+            new TestCase(new String[]{"a", "b", "ba", "bca", "bda", "bdca"}, 4),
+            new TestCase(new String[]{"xbc", "pcxbcf", "xb", "cxbc", "pcxbc"}, 5),
+            new TestCase(new String[]{"abcd", "dbqca"}, 1),
+            new TestCase(new String[]{"a", "a", "ab"}, 2) // Duplicate handling
+        );
+
+        int caseNum = 1;
+        for (TestCase tc : testCases) {
+            System.out.println("---- Test Case " + caseNum++ + " ----");
+            System.out.println("Words   : " + Arrays.toString(tc.words));
+            System.out.println("Expected: " + tc.expected);
+
+            System.out.println("Recursive (Brute) : " + solver.longestStrChainRecursive(tc.words));
+            System.out.println("Memoization       : " + solver.longestStrChainMemo(tc.words));
+            System.out.println("Tabulation (Sort) : " + solver.longestStrChainTabulation(tc.words));
+            System.out.println("Bucketed Rolling  : " + solver.longestStrChainBucketed(tc.words));
+            System.out.println();
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /*
  * LONGEST STRING CHAIN - COMPLETE GUIDE
  * ======================================
@@ -529,6 +882,54 @@ class LongestStringChain {
  * Q: "What about case-insensitive?"
  * A: Convert to lowercase first
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class LongestStringChain2 {
 
