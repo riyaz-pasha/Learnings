@@ -151,6 +151,44 @@ class AggressiveCows {
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class AggressiveCowsCount {
 
     public static boolean canPlaceCows(int[] stalls, int k, int minDist) {

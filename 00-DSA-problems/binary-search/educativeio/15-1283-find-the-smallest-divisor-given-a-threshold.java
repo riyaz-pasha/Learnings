@@ -61,6 +61,47 @@ class SmallestDivisor {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * Problem Statement:
  * Given an integer array `nums` and an integer `threshold`.
@@ -283,6 +324,50 @@ class SmallestDivisorGivenThreshold {
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /**
  * ============================================================================
@@ -932,3 +1017,513 @@ class SmallestDivisorInterview {
         System.out.println("All " + fuzzTrials + " fuzz trials passed. Optimal solution verified.");
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * LEETCODE 1283: FIND THE SMALLEST DIVISOR GIVEN A THRESHOLD
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 0. PROBLEM STATEMENT
+ * ----------------------------------------------------------------------------
+ * Given an array of integers `nums` and an integer `threshold`, we will choose
+ * a positive integer `divisor`, divide all the array by it, and sum the
+ * division's result. Find the **smallest divisor** such that the result
+ * mentioned above is less than or equal to `threshold`.
+ *
+ * Each result of the division is rounded to the nearest integer greater than
+ * or equal to that element (`ceil(nums[i] / divisor)` — e.g., `7/3 = 3` and
+ * `10/2 = 5`).
+ * The test cases are generated so that there will be an answer.
+ *
+ * Example 1: nums = [1, 2, 5, 9], threshold = 6 -> 5
+ *   - divisor = 1 -> 1 + 2 + 5 + 9 = 17 > 6
+ *   - divisor = 4 -> 1 + 1 + 2 + 3 = 7  > 6
+ *   - divisor = 5 -> 1 + 1 + 1 + 2 = 5 <= 6 (smallest valid divisor)
+ *
+ * Example 2: nums = [44, 22, 33, 11, 1], threshold = 5 -> 44
+ *   - divisor = 44 -> 1 + 1 + 1 + 1 + 1 = 5 <= 5
+ *
+ * Constraints:
+ * - 1 <= nums.length <= 5 * 10^4
+ * - 1 <= nums[i] <= 10^6
+ * - nums.length <= threshold <= 10^6
+ *
+ * ----------------------------------------------------------------------------
+ * 1. CLARIFYING QUESTIONS (Ask before writing code)
+ * ----------------------------------------------------------------------------
+ * 1. Must the chosen `divisor` be a strictly positive integer (`divisor >= 1`), and can it be an arbitrary integer not present in `nums`?
+ *    -> Prevents dividing by `0` (`low = 1`, not `0`) and confirms we search the continuous integer interval `[1, max(nums)]`, not just elements inside `nums`.
+ * 2. Is `threshold >= nums.length` guaranteed so that a valid divisor always exists?
+ *    -> Since every positive `nums[i]` yields `ceil(nums[i] / d) >= 1`, the minimum possible sum across `N` elements is `N` (achieved at `d = max(nums)`). Confirming `threshold >= N` guarantees `high = max(nums)` is always valid.
+ * 3. Can `nums` contain zeroes or negative numbers in broader variations of this problem?
+ *    -> Constraints here specify `1 <= nums[i] <= 10^6`; if `0` were allowed, `ceil(0 / d) = 0`, which still works cleanly with `(num + d - 1) / d`.
+ * 4. Can the ceiling-division sum exceed `Integer.MAX_VALUE` (`2^31 - 1`) during small-divisor probes?
+ *    -> With `N <= 5 * 10^4` and `nums[i] <= 10^6`, max sum at `d = 1` is `5 * 10^10 > Integer.MAX_VALUE`! Thus we MUST accumulate the sum in a `long` to prevent overflow wrap-around.
+ * 5. Is `nums` unsorted, and should we treat it as read-only with O(1) auxiliary space?
+ *    -> Confirms `nums` is not sorted (so we scan once in O(N) to find `max(nums)`) and we should not mutate or copy `nums`.
+ *
+ * ----------------------------------------------------------------------------
+ * 2. THE REASONING JOURNEY (Discovering Optimal from Brute Force)
+ * ----------------------------------------------------------------------------
+ * What is actually being asked & the binding constraint:
+ * Find the smallest integer `d >= 1` such that `sum_{i=0}^{n-1} ceil(nums[i] / d) <= threshold`.
+ * Notice this is structurally identical to Koko Eating Bananas (LC 875):
+ * `nums[i]` corresponds to `piles[i]`, `d` corresponds to eating speed `k`,
+ * and `threshold` corresponds to deadline hours `h`.
+ * The binding constraint is **`N <= 5 * 10^4` and `nums[i] <= 10^6`**: testing
+ * every candidate divisor linearly (`O(N * M) = 5 * 10^10` operations) will TLE.
+ *
+ * --- APPROACH 1: Linear Divisor Search from `d = 1` Upward (Brute Force) ---
+ * 0. Idea & Intuition:
+ *    Because we want the *smallest* divisor `d >= 1`, test `d = 1, 2, 3, ...`
+ *    in order and return the very first `d` whose ceiling-division sum is
+ *    `<= threshold`.
+ * 1. What I'd naturally try:
+ *    `for (int d = 1; d <= maxNum; d++) if (sumOfDivisions(nums, d) <= threshold) return d;`
+ * 2. Why it works:
+ *    Checking divisors in ascending order guarantees the first valid divisor
+ *    encountered is the global minimum.
+ * 3. Why it's too slow/costly:
+ *    When `nums = [10^6, 10^6, ...]` (`N = 5 * 10^4`) and `threshold = N`, the
+ *    only valid divisor is `d = 10^6`, forcing `10^6 * 5 * 10^4 = 5 * 10^10`
+ *    operations -> Time Limit Exceeded!
+ * 4. What work is being repeated / wasted:
+ *    Testing `d = 1, 2, 3, ...` one by one when knowing `d = 500,000` produces
+ *    a sum `> threshold` immediately proves *every* smaller divisor `< 500,000`
+ *    produces an even larger sum and is also invalid!
+ * 5. Property/observation that removes the bottleneck:
+ *    **Monotonicity of Quotient Sum:** As `d` increases, every term `ceil(nums[i] / d)`
+ *    decreases or stays equal, so `sum(d)` is monotonically non-increasing
+ *    (`sum(d + 1) <= sum(d)`). Thus `sum(d) <= threshold` forms a step function
+ *    `[false, false, ..., false, true, true, ..., true]` over `[1, maxNum]`.
+ * 6. Cost & transition to next approach:
+ *    Time Complexity: O(N * M) — where `N = nums.length` and `M = max(nums)`, because in the worst case we test all M divisors and sum across all N elements per divisor.
+ *    Space Complexity: O(1) — because only primitive variables (`d`, `sum`) are allocated.
+ *
+ * --- APPROACH 2: Mathematical Lower-Bound Jump + Linear Scan (Intermediate) ---
+ * 0. Idea & Intuition:
+ *    Without ceiling rounding, `sum(nums) / d <= threshold` requires
+ *    `d >= ceil(sum(nums) / threshold)`. Since ceiling rounding only makes the
+ *    sum larger, no divisor smaller than `startD = ceil(totalSum / threshold)`
+ *    can ever succeed! Jump straight to `startD` and scan upward `d = startD, startD + 1, ...`.
+ * 1. What I'd naturally try:
+ *    Compute `long totalSum = ...; int startD = (int) Math.max(1L, (totalSum + threshold - 1L) / threshold);`
+ *    and increment `d` until `sumOfDivisions(nums, d) <= threshold`.
+ * 2. Why it works:
+ *    `ceil(totalSum / threshold)` is a sound mathematical lower bound, so skipping
+ *    `1 .. startD - 1` never skips a valid divisor.
+ * 3. Why it's still too slow/costly:
+ *    On a skewed array like `nums = [10^6, 1, 1, ..., 1]` (`N = 5 * 10^4`) with
+ *    `threshold = 5 * 10^4`, `totalSum ≈ 1.05 * 10^6`, so `startD = 21`, whereas
+ *    the true answer is `10^6`! The loop still steps linearly `~10^6` times
+ *    (`O(N * M)` worst-case).
+ * 4. What work is being repeated:
+ *    Incrementing `d` by `+1` across nearly a million invalid values instead of
+ *    halving the search interval `[1, maxNum]` on every check!
+ * 5. Property/observation that removes the bottleneck:
+ *    Apply **Binary Search on the Answer Space** `[1, maxNum]`:
+ *    - At `d = maxNum`, every `nums[i] <= d`, so each division rounds up to `1`,
+ *      giving sum `N <= threshold`. Thus `high = maxNum` is guaranteed valid!
+ *    - Probe `mid = low + (high - low) / 2`:
+ *      - If `sum(mid) <= threshold`: `mid` is valid! Save `answer = mid` and
+ *        search smaller divisors (`high = mid - 1`).
+ *      - Else (`sum(mid) > threshold`): `mid` is too small; discard `<= mid`
+ *        and search larger divisors (`low = mid + 1`).
+ * 6. Cost & transition to next approach:
+ *    Time Complexity: O(N * M) worst-case — because on skewed arrays (`[M, 1, 1, ..., 1]`), `startD ≈ M / N` still leaves `O(M)` linear increments, each scanning N elements.
+ *    Space Complexity: O(1) — because only primitive variables (`totalSum`, `d`, `sum`) are used.
+ *
+ * --- APPROACH 3: Binary Search on Answer Space `[1, maxNum]` with Explicit `answer` (Optimal) ---
+ * 0. Idea & Intuition:
+ *    Find `maxNum = max(nums)` in O(N) time. Set `low = 1`, `high = maxNum`, and
+ *    initialize an explicit `int answer = maxNum;` (our guaranteed valid upper
+ *    bound). In each binary search step, compute `sum = sum((num + mid - 1) / mid)`
+ *    in a `long`:
+ *    - If `sum <= threshold`: record `answer = mid` and try smaller divisors (`high = mid - 1`).
+ *    - Else: `mid` is too small, so move right (`low = mid + 1`).
+ * 1. What I'd naturally try:
+ *    The exact `while (low <= high)` binary search loop above with an early-exit
+ *    helper `isDivisorValid(nums, threshold, mid)`.
+ * 2. Why it works:
+ *    - Upper bound validity: `d = maxNum` yields `1 + 1 + ... + 1 = N <= threshold`,
+ *      so `answer = maxNum` is valid from step 0.
+ *    - Monotonicity: `sum(d)` is non-increasing in `d`, so every `mid` with
+ *      `sum(mid) <= threshold` is a valid divisor and all divisors `> mid` are
+ *      strictly worse (larger), justifying `high = mid - 1`. Conversely, every
+ *      `mid` with `sum(mid) > threshold` eliminates all divisors `<= mid`,
+ *      justifying `low = mid + 1`.
+ * 3. Why it's fast/lean enough:
+ *    For `maxNum = 10^6`, binary search executes at most `ceil(log2(10^6)) = 20`
+ *    iterations, each scanning `N <= 5 * 10^4` elements -> at most `10^6`
+ *    operations (~2 ms in Java) with zero extra memory.
+ * 4. What work is being repeated:
+ *    None—asymptotically optimal because `nums` is unsorted and every element
+ *    contributes to the sum.
+ * 5. Final Cost:
+ *    Time Complexity: O(N log M) — where `N = nums.length` and `M = max(nums)`, because finding `M` takes O(N) and binary search runs `O(log M)` iterations, each summing across all N elements in O(N) time.
+ *    Space Complexity: O(1) — because only fixed primitive variables (`low`, `high`, `mid`, `answer`, `sum`) are allocated.
+ *
+ * WHICH ONE WOULD I WRITE IN A 45-MINUTE INTERVIEW?
+ * -> Approach 3 (Binary Search on Answer Space `[1, maxNum]` with explicit
+ *    `int answer = maxNum` and `long` sum accumulation).
+ *    Why: It runs in optimal `O(N log M)` time and `O(1)` space, uses integer
+ *    ceiling division `(num + mid - 1) / mid` to avoid `double` rounding bugs,
+ *    uses `long` to avoid 32-bit overflow when `mid = 1`, and uses an explicit
+ *    `answer` variable so there is zero post-loop pointer ambiguity.
+ *
+ * ----------------------------------------------------------------------------
+ * 3. EDGE CASES
+ * ----------------------------------------------------------------------------
+ * - `threshold == nums.length` (tightest possible threshold — every quotient must be `1`):
+ *   e.g., `nums = [44, 22, 33, 11, 1], threshold = 5` -> returns `max(nums) = 44`.
+ * - Large `threshold` allowing `divisor = 1`:
+ *   e.g., `nums = [1, 2, 5, 9], threshold = 100` -> sum at `d = 1` is `17 <= 100` -> returns `1`.
+ * - Single-element array (`nums.length == 1`):
+ *   - `nums = [10], threshold = 10` -> `d = 1`.
+ *   - `nums = [10], threshold = 3` -> `ceil(10 / 4) = 3 <= 3` -> `d = 4`.
+ *   - `nums = [10], threshold = 1` -> `d = 10`.
+ * - All elements equal (`nums = [7, 7, 7, 7], threshold = 4` vs `threshold = 8`):
+ *   - `threshold = 4` -> `d = 7`; `threshold = 8` -> `ceil(7 / 4) * 4 = 2 * 4 = 8 <= 8` -> `d = 4`.
+ * - `int` overflow when `mid` is small (`N = 5 * 10^4`, `nums[i] = 10^6`, `mid = 1`):
+ *   -> Raw sum is `5 * 10^10 > Integer.MAX_VALUE`; using `long sum` prevents overflow wrap-around to negative numbers.
+ *
+ * ----------------------------------------------------------------------------
+ * 4. KEY INSIGHT, EXAMPLES, DRY RUN, PITFALLS, PATTERNS & INTERVIEW SCRIPT
+ * ----------------------------------------------------------------------------
+ * KEY INSIGHT:
+ * Ask yourself: "How does the ceiling-division sum behave as I increase `divisor`?"
+ * Correctness intuition: Making the denominator larger can never increase any
+ * fraction `ceil(nums[i] / d)`. Because `sum(d)` is monotonically non-increasing
+ * across `d in [1, max(nums)]`, the boolean predicate `sum(d) <= threshold` flips
+ * from `false` to `true` at one unique threshold point—allowing us to binary
+ * search the answer space `[1, max(nums)]` in `O(N log M)` instead of testing
+ * divisors one by one.
+ *
+ * VISUAL EXAMPLE (ASCII Diagram on `nums = [1, 2, 5, 9]`, `threshold = 6`):
+ *
+ *   Candidate divisor d:   1    2    3    4  |  5    6    7    8    9
+ *   Ceiling sum:          17   10    7    7  |  5    5    5    5    4
+ *   Valid (sum <= 6)?      F    F    F    F  |  T    T    T    T    T
+ *                                               ^
+ *                                      smallest valid d = 5
+ *
+ *   Step 1: low=1, high=9 -> mid=5 -> ceil(1/5)+ceil(2/5)+ceil(5/5)+ceil(9/5) = 1+1+1+2 = 5 <= 6 (TRUE)
+ *           -> save `answer = 5`, try smaller: `high = 4`.
+ *   Step 2: low=1, high=4 -> mid=2 -> 1+1+3+5 = 10 > 6 (FALSE) -> `low = 3`.
+ *   Step 3: low=3, high=4 -> mid=3 -> 1+1+2+3 = 7 > 6 (FALSE)  -> `low = 4`.
+ *   Step 4: low=4, high=4 -> mid=4 -> 1+1+2+3 = 7 > 6 (FALSE)  -> `low = 5`.
+ *   Loop ends (`low=5 > high=4`) -> returns `answer = 5`!
+ *
+ * DRY RUN (Optimal Binary Search on `nums = [1, 2, 5, 9]`, `threshold = 6`):
+ *   | Iter | low | high | mid | Per-element `ceil(x/mid)` | totalSum | `<= 6`? | Action                    | answer |
+ *   |------|-----|------|-----|---------------------------|----------|---------|---------------------------|--------|
+ *   | init |  1  |  9   |  -  |             -             |    -     |    -    | Initialize `answer = 9`   |   9    |
+ *   |  1   |  1  |  9   |  5  | `1 + 1 + 1 + 2`           |    5     |  TRUE   | `answer = 5`, `high = 4`  |   5    |
+ *   |  2   |  1  |  4   |  2  | `1 + 1 + 3 + 5`           |   10     |  FALSE  | `low = 2 + 1 = 3`         |   5    |
+ *   |  3   |  3  |  4   |  3  | `1 + 1 + 2 + 3`           |    7     |  FALSE  | `low = 3 + 1 = 4`         |   5    |
+ *   |  4   |  4  |  4   |  4  | `1 + 1 + 2 + 3`           |    7     |  FALSE  | `low = 4 + 1 = 5`         |   5    |
+ *   | end  |  5  |  4   |  -  |             -             |    -     |    -    | `low > high` -> return `5`|   5    |
+ *
+ * PITFALLS (Tempting Mistakes & How to Avoid Them):
+ * 1. Using `int` instead of `long` for `totalSum`:
+ *    - When `N = 5 * 10^4`, `nums[i] = 10^6`, and `mid = 1`, `totalSum = 5 * 10^10`, which overflows `int` into a negative number and falsely satisfies `totalSum <= threshold`!
+ *    - **Fix:** Accumulate in `long totalSum = 0` and break early as soon as `totalSum > threshold`.
+ * 2. Using floating-point `Math.ceil((double) num / mid)`:
+ *    - Avoid unnecessary floating-point conversions; integer ceiling division `((long) num + mid - 1L) / mid` is exact, faster, and overflow-safe.
+ * 3. Initializing `low = 0` instead of `low = 1`:
+ *    - Divisor must be strictly positive (`>= 1`); `low = 0` risks `ArithmeticException: / by zero`.
+ *
+ * PATTERN RECOGNITION:
+ * - "When you see **'smallest/largest integer parameter X such that aggregate_cost(X) <= limit'** and larger X monotonically lowers cost, think **Binary Search on Answer Space `[1, max]`**."
+ * - Transfers directly to:
+ *   1. LeetCode 875: Koko Eating Bananas (literally the exact same math: `sum(ceil(piles[i] / k)) <= h`).
+ *   2. LeetCode 1011: Capacity To Ship Packages Within D Days.
+ *   3. LeetCode 2187: Minimum Time to Complete Trips (`sum(time / tripTime[i]) >= totalTrips`).
+ *
+ * INTERVIEW SCRIPT (How to say this out loud):
+ * "Testing every divisor linearly from `1` up to `max(nums)` takes `O(N * M)`
+ * time, which is too slow when `nums[i]` reaches `10^6`. Notice that as we
+ * increase the divisor `d`, every rounded-up quotient `ceil(nums[i] / d)` either
+ * stays the same or decreases, so the total sum is monotonically non-increasing.
+ * Also, since `threshold >= nums.length`, choosing `d = max(nums)` makes every
+ * quotient `1`, giving a sum of `nums.length <= threshold`—so `max(nums)` is
+ * always a valid upper bound. I'll initialize an explicit `answer` variable to
+ * `max(nums)` and binary search `d` over `[1, max(nums)]`. At each `mid`, I'll
+ * compute the ceiling-division sum in a `long` using `(num + mid - 1) / mid`:
+ * if the sum is `<= threshold`, I record `answer = mid` and search smaller
+ * divisors (`high = mid - 1`); otherwise I search larger divisors (`low = mid + 1`).
+ * That gives us `O(N log M)` time and `O(1)` space."
+ *
+ * ----------------------------------------------------------------------------
+ * 5. FOLLOW-UPS
+ * ----------------------------------------------------------------------------
+ * Q1: Can we narrow `[low, high]` before starting binary search?
+ * A1: Yes: since `sum(nums) / d <= sum(ceil(nums[i] / d)) <= threshold`, any valid
+ *     divisor must satisfy `d >= ceil(sum(nums) / threshold)`, so we can set
+ *     `low = Math.max(1, (int) ((totalSum + threshold - 1L) / threshold))`. This
+ *     trims several iterations in practice while preserving `O(N log M)` worst-case.
+ *
+ * Q2: What if we had to answer `Q` queries with different `threshold` values on
+ *     the same static `nums` array?
+ * A2: Each query independently runs our binary search in `O(N log M)` time and
+ *     `O(1)` extra space (`O(Q * N log M)` total). Notice also that `sum(d)` only
+ *     takes at most `N` distinct values as `d` varies, though for `Q` moderate
+ *     queries binary search directly on `[1, maxNum]` is simplest and zero-memory.
+ *
+ * Q3: What if `nums` were already sorted and `threshold` were very close to `N`?
+ * A3: When `d` is large (`d > nums[i]`), all elements `<= d` contribute `1` each!
+ *     On a sorted array, we could binary search for the split point where
+ *     `nums[idx] <= d`, immediately adding `idx + 1` in O(1) and only dividing
+ *     the suffix `[idx + 1 ... n - 1]`.
+ *
+ * ----------------------------------------------------------------------------
+ * 6. JAVA CODE (Idiomatic Java 21+, Self-Contained & Runnable)
+ * ----------------------------------------------------------------------------
+ */
+public class SmallestDivisorGivenThreshold {
+
+    /**
+     * APPROACH 1: Linear Divisor Search from `d = 1` Upward (Brute Force)
+     *
+     * Time Complexity:  O(N * M) — where `N = nums.length` and `M = max(nums)`.
+     * Space Complexity: O(1) — uses only primitive variables.
+     */
+    public static int smallestDivisorBruteForce(int[] nums, int threshold) {
+        int maxNum = 0;
+        for (int num : nums) {
+            maxNum = Math.max(maxNum, num);
+        }
+
+        for (int d = 1; d <= maxNum; d++) {
+            if (isWithinThreshold(nums, threshold, d)) {
+                return d;
+            }
+        }
+        return maxNum;
+    }
+
+    /**
+     * APPROACH 2: Mathematical Lower-Bound Jump + Linear Scan (Intermediate)
+     *
+     * Time Complexity:  O(N * M) worst-case — skips divisors below `ceil(totalSum / threshold)`,
+     *                   but still steps linearly up to `M` on skewed arrays like `[10^6, 1, 1, ...]`.
+     * Space Complexity: O(1) — uses only primitive variables.
+     */
+    public static int smallestDivisorLowerBoundLinear(int[] nums, int threshold) {
+        long totalSum = 0;
+        int maxNum = 0;
+        for (int num : nums) {
+            totalSum += num;
+            maxNum = Math.max(maxNum, num);
+        }
+
+        // Even without ceiling rounding, `totalSum / d <= threshold` requires `d >= ceil(totalSum / threshold)`.
+        int startD = (int) Math.max(1L, (totalSum + threshold - 1L) / threshold);
+
+        for (int d = startD; d <= maxNum; d++) {
+            if (isWithinThreshold(nums, threshold, d)) {
+                return d;
+            }
+        }
+        return maxNum;
+    }
+
+    /**
+     * APPROACH 3: Binary Search on Answer Space `[1, maxNum]` with Explicit `answer` (Optimal)
+     *
+     * Step-by-step Complexity:
+     * - Step 1 (Find `maxNum`): O(N) time, O(1) space.
+     * - Step 2 (Binary Search): `O(log M)` iterations over `[1, M]` (`M = max(nums) <= 10^6`,
+     *   so at most 20 iterations); each iteration calls `isWithinThreshold` in O(N) time.
+     *
+     * Total Time Complexity:  O(N log M) — at most `20 * N` integer operations.
+     * Total Space Complexity: O(1) — uses only fixed primitive variables (`low`, `high`, `mid`, `answer`, `sum`).
+     */
+    public static int smallestDivisorOptimal(int[] nums, int threshold) {
+        if (nums == null || nums.length == 0) {
+            throw new IllegalArgumentException("Input array must be non-empty.");
+        }
+
+        // At `d = maxNum`, every element divides to `ceil(nums[i] / maxNum) = 1`,
+        // yielding a total sum of `nums.length <= threshold`. Thus `maxNum` is always valid.
+        int maxNum = 0;
+        for (int num : nums) {
+            maxNum = Math.max(maxNum, num);
+        }
+
+        int low = 1;
+        int high = maxNum;
+
+        // Explicit `answer` variable initialized to `maxNum` (guaranteed valid upper bound).
+        // Concrete example: nums = [1, 2, 5, 9], threshold = 6 -> `answer` starts at 9, updates to 5, and is returned.
+        int answer = maxNum;
+
+        while (low <= high) {
+            int mid = low + (high - low) / 2;
+
+            if (isWithinThreshold(nums, threshold, mid)) {
+                // `mid` yields sum <= threshold! Record `mid` as our best-so-far smallest divisor
+                // and search left `[low, mid - 1]` to see if an even smaller divisor also works.
+                answer = mid;
+                high = mid - 1;
+            } else {
+                // `mid` is too small (`sum > threshold`); discard `mid` and all smaller divisors.
+                low = mid + 1;
+            }
+        }
+
+        return answer;
+    }
+
+    /**
+     * Helper predicate: returns `true` iff `sum(ceil(nums[i] / divisor)) <= threshold`.
+     */
+    private static boolean isWithinThreshold(int[] nums, int threshold, int divisor) {
+        // MUST use `long`: for N = 5 * 10^4 and nums[i] = 10^6 at divisor = 1, sum = 5 * 10^10 > Integer.MAX_VALUE.
+        long sum = 0;
+
+        for (int num : nums) {
+            // Exact integer ceiling division `ceil(num / divisor)` without floating-point inaccuracy.
+            sum += ((long) num + divisor - 1L) / divisor;
+
+            // Early exit as soon as the running sum exceeds `threshold`.
+            if (sum > threshold) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Java 21+ record for clean, self-documenting test cases.
+    private record TestCase(String name, int[] nums, int threshold, int expected) {}
+
+    public static void main(String[] args) {
+        List<TestCase> testCases = List.of(
+            new TestCase("Example 1: Standard case", new int[]{1, 2, 5, 9}, 6, 5),
+            new TestCase("Example 2: threshold == nums.length", new int[]{44, 22, 33, 11, 1}, 5, 44),
+            new TestCase("Edge: Large threshold -> divisor 1", new int[]{1, 2, 5, 9}, 100, 1),
+            new TestCase("Edge: Single element exact division", new int[]{10}, 5, 2),
+            new TestCase("Edge: Single element ceiling division", new int[]{10}, 3, 4),
+            new TestCase("Edge: Single element threshold = 1", new int[]{10}, 1, 10),
+            new TestCase("Edge: All elements equal (tight)", new int[]{7, 7, 7, 7}, 4, 7),
+            new TestCase("Edge: All elements equal (relaxed)", new int[]{7, 7, 7, 7}, 8, 4),
+            new TestCase("Edge: All ones", new int[]{1, 1, 1, 1}, 4, 1)
+        );
+
+        System.out.println("Running cross-checks across Brute Force, Lower-Bound Linear, and Optimal Binary Search...\n");
+
+        for (TestCase tc : testCases) {
+            int resBrute = smallestDivisorBruteForce(tc.nums(), tc.threshold());
+            int resLowerLinear = smallestDivisorLowerBoundLinear(tc.nums(), tc.threshold());
+            int resOptimal = smallestDivisorOptimal(tc.nums(), tc.threshold());
+
+            boolean passed = (resBrute == tc.expected())
+                          && (resLowerLinear == tc.expected())
+                          && (resOptimal == tc.expected());
+
+            if (!passed) {
+                throw new AssertionError(
+                    "FAILED [" + tc.name() + "]: expected " + tc.expected()
+                    + ", got brute=" + resBrute
+                    + ", lowerLinear=" + resLowerLinear
+                    + ", optimal=" + resOptimal
+                );
+            }
+
+            System.out.printf("PASS | %-38s | nums=%-22s threshold=%-4d -> %d%n",
+                tc.name(), Arrays.toString(tc.nums()), tc.threshold(), resOptimal);
+        }
+
+        // Stress test at max constraints (N = 50,000, nums[i] = 1,000,000) to verify O(N log M) & overflow safety.
+        int[] maxNums = new int[50_000];
+        Arrays.fill(maxNums, 1_000_000);
+        int stressResult = smallestDivisorOptimal(maxNums, 50_000);
+        if (stressResult != 1_000_000) {
+            throw new AssertionError("FAILED stress test: expected 1000000, got " + stressResult);
+        }
+        System.out.printf("PASS | %-38s | nums=[1e6 x 50,000]       threshold=50000 -> %d%n",
+            "Stress: Max constraint & overflow", stressResult);
+
+        System.out.println("\nAll " + (testCases.size() + 1) + " test cases passed!");
+    }
+}
+
+/*
+ * ----------------------------------------------------------------------------
+ * 7. SUMMARY
+ * ----------------------------------------------------------------------------
+ * - Core Pattern:
+ *   Binary Search on Answer Space (`[1, max(nums)]`) with a monotonic
+ *   feasibility helper `isWithinThreshold(divisor)` and an explicit `answer`
+ *   variable.
+ *
+ * - Key Observation:
+ *   The ceiling-division sum `sum(ceil(nums[i] / d))` is monotonically
+ *   non-increasing as `d` grows, so `sum(d) <= threshold` flips from `false`
+ *   to `true` once across `[1, max(nums)]`—letting us find the smallest valid
+ *   divisor in `O(N log M)` time.
+ *
+ * - Worth Memorizing vs. Understanding:
+ *   * Understand WHY `low = 1` and `high = max(nums)` bound the answer space
+ *     (since `threshold >= nums.length` guarantees `d = max(nums)` yields sum
+ *     `nums.length <= threshold`).
+ *   * Memorize integer ceiling division `((long) num + divisor - 1L) / divisor`
+ *     and `long sum` to prevent floating-point rounding bugs and `int` overflow.
+ *
+ * - Most Common Trap:
+ *   Accumulating `sum` in a 32-bit `int`—when `N = 5 * 10^4`, `nums[i] = 10^6`,
+ *   and `mid = 1`, `sum = 5 * 10^10` overflows `int` into a negative value and
+ *   falsely satisfies `sum <= threshold`.
+ *
+ * - One-Line Mental Trigger:
+ *   "Smallest divisor with ceiling sum <= threshold -> binary search `[1, max]`
+ *   with `long` ceiling sum; when `sum <= threshold`, save `answer = mid` and go left."
+ * ============================================================================
+ */

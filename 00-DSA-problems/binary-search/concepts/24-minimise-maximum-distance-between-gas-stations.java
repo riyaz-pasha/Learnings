@@ -219,6 +219,57 @@ class MinimiseMaximumDistanceBetweenGasStations2 {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class MinimiseMaximumDistanceBetweenGasStations3 {
 
     /**
@@ -311,6 +362,53 @@ class MinimiseMaximumDistanceBetweenGasStations3 {
         return count;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class MinimizeMaxDistance {
@@ -575,3 +673,699 @@ class MinimizeMaxDistance {
  * 
  * The optimal approach is most efficient for large inputs!
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+
+/**
+ * =============================================================================
+ * MINIMISE THE MAXIMUM DISTANCE BETWEEN GAS STATIONS
+ * =============================================================================
+ *
+ * Problem statement
+ * -----------------
+ * We are given the sorted positions of existing gas stations. We may add at
+ * most k new gas stations anywhere between existing consecutive stations.
+ * Return the minimum possible value of the maximum distance between any two
+ * adjacent stations after adding those k stations.
+ *
+ * Example:
+ *   arr = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+ *   k   = 9
+ *
+ * There are nine existing gaps, each of length 1. By adding one station in
+ * every gap, each original gap becomes two gaps of length 0.5.
+ * Therefore the minimum possible maximum adjacent distance is 0.5.
+ *
+ * Important assumptions (matching the usual problem constraints):
+ *   1. arr is non-null, non-empty, and sorted in non-decreasing order.
+ *   2. k >= 0.
+ *   3. New stations may be placed at real-valued positions.
+ *   4. We are minimizing the maximum gap; the answer can be fractional.
+ *
+ * This file contains three ways to solve the problem:
+ *   1. Brute force: repeatedly scan all gaps and split the currently largest one.
+ *   2. Priority Queue: perform the same greedy operation using a max heap.
+ *   3. Binary Search on Answer: binary-search the allowed maximum distance.
+ *
+ * The binary-search solution is the recommended approach when k is large.
+ */
+public class MinimiseMaximumDistanceBetweenGasStations {
+
+    // Required absolute precision for the returned double answer.
+    // The final answer is within approximately 1e-6 of the true minimum.
+    private static final double PRECISION = 1e-6;
+
+    /**
+     * -------------------------------------------------------------------------
+     * APPROACH 1: BRUTE FORCE GREEDY (LINEAR SCAN FOR EVERY NEW STATION)
+     * -------------------------------------------------------------------------
+     *
+     * Idea
+     * ----
+     * We place the new stations one at a time.
+     *
+     * For each original gap, remember how many stations have already been
+     * inserted into that gap.
+     *
+     * If an original gap has length G and we have inserted s stations into it,
+     * it is divided into (s + 1) smaller segments. The best possible way to
+     * place those s stations is evenly, making the largest segment:
+     *
+     *                    G / (s + 1)
+     *
+     * Therefore, on each iteration:
+     *   1. Inspect every original gap.
+     *   2. Calculate its current largest segment: gap / (stationsAdded + 1).
+     *   3. Find the gap with the largest current segment.
+     *   4. Add the next station to that gap.
+     *
+     * After all k stations have been placed, the largest remaining segment
+     * across all original gaps is the answer produced by this greedy approach.
+     *
+     * Why choose the currently largest segment?
+     * -----------------------------------------
+     * The objective is to minimize the largest segment anywhere. The gap that
+     * currently has the largest segment is the bottleneck. Splitting a smaller
+     * segment cannot improve that current bottleneck, while splitting the
+     * largest one can reduce it.
+     *
+     * This is the straightforward greedy implementation. It is correct, but
+     * repeatedly scanning all gaps is expensive when k is large.
+     *
+     * Time Complexity:
+     *   O(k * n), where n is arr.length.
+     *   There are n - 1 original gaps. For each of k added stations, we scan
+     *   all gaps to find the one with the largest current segment.
+     *
+     * Space Complexity:
+     *   O(n), for the stationsAdded array (one counter per original gap).
+     */
+    public static double minimizeMaxDistanceBruteForce(int[] arr, int k) {
+        validateInput(arr, k);
+
+        int numberOfGaps = arr.length - 1;
+        if (numberOfGaps <= 0 || k == 0) {
+            return getMaximumOriginalGap(arr);
+        }
+
+        // stationsAdded[i] = number of new stations inserted into gap i.
+        // Gap i is the interval between arr[i] and arr[i + 1].
+        int[] stationsAdded = new int[numberOfGaps];
+
+        // Place the k new stations one by one.
+        for (int station = 0; station < k; station++) {
+
+            int gapToSplit = -1;
+            double largestCurrentSegment = -1.0;
+
+            // Find the original gap whose current largest segment is largest.
+            for (int i = 0; i < numberOfGaps; i++) {
+                double originalGap = (double) arr[i + 1] - arr[i];
+                double currentLargestSegment = originalGap / (stationsAdded[i] + 1.0);
+
+                if (currentLargestSegment > largestCurrentSegment) {
+                    largestCurrentSegment = currentLargestSegment;
+                    gapToSplit = i;
+                }
+            }
+
+            // If every original gap is zero, adding a station cannot change
+            // the answer. There is no meaningful positive-length gap to split.
+            if (gapToSplit == -1 || largestCurrentSegment == 0.0) {
+                break;
+            }
+
+            // Add one station to the gap currently creating the largest segment.
+            stationsAdded[gapToSplit]++;
+        }
+
+        // Calculate the largest segment remaining after all placements.
+        double answer = 0.0;
+
+        for (int i = 0; i < numberOfGaps; i++) {
+            double originalGap = (double) arr[i + 1] - arr[i];
+            double largestSegmentInThisGap = originalGap / (stationsAdded[i] + 1.0);
+            answer = Math.max(answer, largestSegmentInThisGap);
+        }
+
+        return answer;
+    }
+
+    /**
+     * -------------------------------------------------------------------------
+     * APPROACH 2: GREEDY WITH A PRIORITY QUEUE (MAX HEAP)
+     * -------------------------------------------------------------------------
+     *
+     * Idea
+     * ----
+     * This performs exactly the same greedy operation as the brute-force
+     * approach, but avoids scanning every gap to find the largest one.
+     *
+     * Store one entry per original gap in a max heap. The heap's priority is
+     * the current largest segment produced by that gap:
+     *
+     *                  originalGap / (stationsAdded + 1)
+     *
+     * For each of the k new stations:
+     *   1. Remove the gap with the largest current segment.
+     *   2. Increase its stationsAdded count by one.
+     *   3. Insert the updated gap back into the heap.
+     *
+     * At the end, the maximum segment at the top of the heap is the answer.
+     *
+     * Time Complexity:
+     *   O(n + k log n) when the initial heap is built from a collection.
+     *   Building the list of n - 1 gaps is O(n), heap construction is O(n),
+     *   and each of the k station placements performs one poll and one offer,
+     *   each taking O(log n).
+     *
+     * Space Complexity:
+     *   O(n), for the heap containing one entry per original gap.
+     *
+     * This approach is often taught as the improved greedy solution. Binary
+     * search is usually preferable when k is very large because its iteration
+     * count depends on the required precision rather than directly on k.
+     */
+    public static double minimizeMaxDistancePriorityQueue(int[] arr, int k) {
+        validateInput(arr, k);
+
+        int numberOfGaps = arr.length - 1;
+        if (numberOfGaps <= 0 || k == 0) {
+            return getMaximumOriginalGap(arr);
+        }
+
+        // Each heap entry represents one original gap and how many stations
+        // have been inserted into that gap so far.
+        List<GapState> initialGaps = new ArrayList<>(numberOfGaps);
+
+        for (int i = 0; i < numberOfGaps; i++) {
+            double gapLength = (double) arr[i + 1] - arr[i];
+            initialGaps.add(new GapState(i, gapLength, 0));
+        }
+
+        // Max heap: the entry with the largest current segment comes first.
+        PriorityQueue<GapState> maxHeap = new PriorityQueue<>(
+                initialGaps.size(),
+                Comparator.comparingDouble(GapState::largestSegment).reversed()
+                        .thenComparingInt(GapState::gapIndex)
+        );
+        maxHeap.addAll(initialGaps);
+
+        // Place each new station into the gap that currently has the largest
+        // resulting segment. This is the same greedy choice as Approach 1.
+        for (int station = 0; station < k; station++) {
+            GapState largestGap = maxHeap.poll();
+
+            // All gaps are zero-length. No placement can reduce the answer.
+            if (largestGap == null || largestGap.originalGap() == 0.0) {
+                break;
+            }
+
+            // One more station divides this original gap into one additional
+            // segment. The new best equalized segment length is G / (s + 2).
+            GapState updatedGap = new GapState(
+                    largestGap.gapIndex(),
+                    largestGap.originalGap(),
+                    largestGap.stationsAdded() + 1
+            );
+
+            maxHeap.offer(updatedGap);
+        }
+
+        // The heap top is the largest segment among all original gaps.
+        return maxHeap.isEmpty() ? 0.0 : maxHeap.peek().largestSegment();
+    }
+
+    /**
+     * Immutable state for one original gap, used by the priority-queue method.
+     *
+     * largestSegment() is the maximum sub-gap remaining when the stations
+     * assigned to this original gap are optimally spaced evenly.
+     */
+    private record GapState(int gapIndex, double originalGap, int stationsAdded) {
+        double largestSegment() {
+            return originalGap / (stationsAdded + 1.0);
+        }
+    }
+
+    /**
+     * -------------------------------------------------------------------------
+     * APPROACH 3: BINARY SEARCH ON ANSWER (RECOMMENDED FOR LARGE k)
+     * -------------------------------------------------------------------------
+     *
+     * Core idea
+     * ---------
+     * Instead of deciding where to put each station directly, guess the answer:
+     *
+     *   "Can we make every adjacent distance <= D using at most k new stations?"
+     *
+     * This is a boolean feasibility question. We can calculate the minimum
+     * number of stations required for a proposed maximum distance D.
+     *
+     * Search space
+     * ------------
+     * low = 0.0
+     *   A distance cannot be negative. Zero is a convenient lower boundary.
+     *   For a positive original gap, a maximum distance of exactly zero is not
+     *   achievable with a finite number of added stations.
+     *
+     * high = maximum original adjacent gap
+     *   We can always choose to add no stations. The largest distance is then
+     *   simply the largest original gap. Therefore high is guaranteed feasible.
+     *
+     * Why does the answer lie in this interval?
+     *   Adding stations can only split existing gaps; it cannot make the largest
+     *   gap larger. Thus the optimum is between zero and the original maximum.
+     *
+     * Feasibility / station-count formula
+     * -----------------------------------
+     * Consider one original gap of length G. Suppose we want every resulting
+     * segment to have length at most D.
+     *
+     * We need at least:
+     *
+     *                    ceil(G / D)
+     *
+     * segments. Since t added stations create t + 1 segments:
+     *
+     *       stations needed = ceil(G / D) - 1
+     *
+     * Example:
+     *   G = 10, D = 3
+     *   Required segments = ceil(10 / 3) = 4
+     *   Required new stations = 4 - 1 = 3
+     *
+     * Apply this independently to every original gap and sum the required
+     * stations. If the total is <= k, D is feasible.
+     *
+     * Monotonicity
+     * ------------
+     * If D is feasible, any larger allowed distance is also feasible: a larger
+     * maximum gap makes the requirement less restrictive and cannot require
+     * more new stations.
+     *
+     * If D is infeasible, any smaller distance is also infeasible.
+     *
+     * Therefore the answer-space pattern is:
+     *
+     *       D:          small ----------------------> large
+     *       feasible:   false false false true true true
+     *
+     * We need the FIRST TRUE boundary: the smallest feasible maximum distance.
+     *
+     * Floating-point binary search
+     * ----------------------------
+     * Unlike integer answer-space problems, we cannot do high = mid - 1 or
+     * low = mid + 1. Distances are continuous values.
+     *
+     *   If mid is feasible:     result = mid; high = mid;
+     *   If mid is infeasible:                 low = mid;
+     *
+     * We stop when high - low <= PRECISION.
+     *
+     * Explicit result variable
+     * -----------------------
+     * result starts at high because high is guaranteed feasible. Whenever mid
+     * is feasible, we save it and move high down. Therefore result always
+     * stores a known-feasible candidate and is returned at the end.
+     *
+     * Time Complexity:
+     *   O(n * log(maxGap / PRECISION)). Each feasibility check scans all n - 1
+     *   gaps, and binary search performs approximately
+     *   log2(maxGap / PRECISION) iterations.
+     *
+     * Space Complexity:
+     *   O(1) auxiliary space.
+     */
+    public static double minimizeMaxDistanceBinarySearch(int[] arr, int k) {
+        validateInput(arr, k);
+
+        if (arr.length <= 1 || k == 0) {
+            return getMaximumOriginalGap(arr);
+        }
+
+        // The lower boundary is zero: no negative distance is meaningful.
+        double low = 0.0;
+
+        // The largest existing gap is a guaranteed feasible upper boundary.
+        double high = getMaximumOriginalGap(arr);
+
+        // If all existing positions are identical, every gap is already zero.
+        if (high == 0.0) {
+            return 0.0;
+        }
+
+        // Explicit answer tracking:
+        // high is feasible because adding zero stations already keeps every
+        // original gap <= high.
+        double result = high;
+
+        // Continue until the remaining interval is within the requested
+        // absolute precision.
+        while (high - low > PRECISION) {
+
+            double mid = low + (high - low) / 2.0;
+
+            // Is this maximum allowed distance achievable with at most k
+            // additional stations?
+            if (canAchieveMaximumDistance(arr, k, mid)) {
+
+                // Feasible: save this known-valid candidate.
+                result = mid;
+
+                // Try a smaller maximum distance.
+                // Keep mid as the feasible upper boundary.
+                high = mid;
+
+            } else {
+
+                // Infeasible: the allowed distance is too small.
+                // We must increase it. Keep mid as the lower boundary.
+                low = mid;
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * Feasibility check for a proposed maximum adjacent distance.
+     *
+     * Returns true when at most k additional stations are sufficient.
+     *
+     * For every original gap G:
+     *   minimum stations needed = ceil(G / maxDistance) - 1
+     *
+     * We stop early as soon as the required number exceeds k. Remaining gaps
+     * can only add more required stations, so continuing cannot change false
+     * into true.
+     *
+     * Time Complexity: O(n), where n = arr.length.
+     * Space Complexity: O(1).
+     */
+    private static boolean canAchieveMaximumDistance(
+            int[] arr, int k, double maxDistance) {
+
+        // A zero or negative allowed distance cannot handle a positive gap.
+        // Binary search calls this helper with a positive midpoint whenever
+        // the original maximum gap is positive.
+        if (maxDistance <= 0.0) {
+            return getMaximumOriginalGap(arr) == 0.0;
+        }
+
+        long stationsUsed = 0L;
+
+        for (int i = 1; i < arr.length; i++) {
+
+            double gap = (double) arr[i] - arr[i - 1];
+
+            // No new station is needed for a zero-length gap.
+            if (gap == 0.0) {
+                continue;
+            }
+
+            // ceil(gap / maxDistance) segments require one fewer stations.
+            // Math.ceil is used because positions and the candidate distance
+            // are doubles. The result is checked against the remaining station
+            // budget before converting it to long.
+            double requiredAsDouble = Math.ceil(gap / maxDistance) - 1.0;
+
+            long remainingBudget = (long) k - stationsUsed;
+
+            // Early exit prevents unnecessary work and avoids accumulating a
+            // count larger than k.
+            if (requiredAsDouble > remainingBudget) {
+                return false;
+            }
+
+            stationsUsed += (long) requiredAsDouble;
+        }
+
+        return stationsUsed <= k;
+    }
+
+    /**
+     * Finds the largest distance between adjacent existing stations.
+     * This is the upper bound for the binary-search approach and the initial
+     * answer when no additional stations are placed.
+     *
+     * Time Complexity: O(n).
+     * Space Complexity: O(1).
+     */
+    private static double getMaximumOriginalGap(int[] arr) {
+        double maximumGap = 0.0;
+
+        for (int i = 1; i < arr.length; i++) {
+            maximumGap = Math.max(maximumGap, (double) arr[i] - arr[i - 1]);
+        }
+
+        return maximumGap;
+    }
+
+    /**
+     * Basic input validation. The standard problem guarantees sorted positions,
+     * but checking this explicitly makes the standalone file easier to reuse.
+     */
+    private static void validateInput(int[] arr, int k) {
+        if (arr == null || arr.length == 0) {
+            throw new IllegalArgumentException("arr must be non-null and non-empty");
+        }
+        if (k < 0) {
+            throw new IllegalArgumentException("k must be non-negative");
+        }
+        for (int i = 1; i < arr.length; i++) {
+            if (arr[i] < arr[i - 1]) {
+                throw new IllegalArgumentException("arr must be sorted in non-decreasing order");
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // DETAILED DRY RUN: BINARY SEARCH
+    // -------------------------------------------------------------------------
+    // Input:
+    //   arr = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    //   k = 9
+    //
+    // There are nine original gaps, each of length 1.
+    // low = 0.0, high = 1.0, result = 1.0.
+    //
+    // Iteration 1:
+    //   mid = 0.5
+    //   Each gap needs ceil(1 / 0.5) - 1 = 1 new station.
+    //   Total required = 9, which is <= k. Feasible.
+    //   result = 0.5, high = 0.5.
+    //
+    // Iteration 2:
+    //   mid = 0.25
+    //   Each gap needs ceil(1 / 0.25) - 1 = 3 new stations.
+    //   Total required = 27, which is > k. Infeasible.
+    //   low = 0.25.
+    //
+    // Iteration 3:
+    //   mid = 0.375
+    //   Each gap needs ceil(1 / 0.375) - 1 = 2 new stations.
+    //   Total required = 18, which is > k. Infeasible.
+    //   low = 0.375.
+    //
+    // Iteration 4:
+    //   mid = 0.4375
+    //   Each gap needs ceil(1 / 0.4375) - 1 = 2 new stations.
+    //   Total required = 18, which is > k. Infeasible.
+    //   low = 0.4375.
+    //
+    // Iteration 5:
+    //   mid = 0.46875
+    //   Each gap needs ceil(1 / 0.46875) - 1 = 2 new stations.
+    //   Total required = 18, which is > k. Infeasible.
+    //   low = 0.46875.
+    //
+    // The interval keeps shrinking around 0.5. Once its width is <= 1e-6,
+    // the algorithm stops and returns the latest feasible result, approximately
+    // 0.5.
+
+    // -------------------------------------------------------------------------
+    // TESTING
+    // -------------------------------------------------------------------------
+
+    private record TestCase(int[] positions, int stationsToAdd, double expected) {}
+
+    public static void main(String[] args) {
+
+        TestCase[] testCases = {
+                // Nine equal gaps. One new station in every gap gives 0.5.
+                new TestCase(
+                        new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+                        9,
+                        0.5
+                ),
+
+                // Gaps are 4, 4, and 1. Two placements split the two largest gaps.
+                new TestCase(
+                        new int[]{1, 5, 9, 10},
+                        2,
+                        2.0
+                ),
+
+                // No new stations: return the original maximum gap.
+                new TestCase(
+                        new int[]{1, 5, 10},
+                        0,
+                        5.0
+                ),
+
+                // One large gap of length 10, split into two equal segments.
+                new TestCase(
+                        new int[]{0, 10},
+                        1,
+                        5.0
+                ),
+
+                // One large gap of length 10, split into four equal segments.
+                new TestCase(
+                        new int[]{0, 10},
+                        3,
+                        2.5
+                ),
+
+                // Duplicate positions create a zero-length gap.
+                new TestCase(
+                        new int[]{2, 2, 8},
+                        1,
+                        3.0
+                ),
+
+                // A single existing station has no adjacent gap.
+                new TestCase(
+                        new int[]{7},
+                        5,
+                        0.0
+                )
+        };
+
+        System.out.println("--- Example Tests ---");
+
+        for (int i = 0; i < testCases.length; i++) {
+            TestCase testCase = testCases[i];
+
+            double bruteForce = minimizeMaxDistanceBruteForce(
+                    testCase.positions(), testCase.stationsToAdd());
+            double priorityQueue = minimizeMaxDistancePriorityQueue(
+                    testCase.positions(), testCase.stationsToAdd());
+            double binarySearch = minimizeMaxDistanceBinarySearch(
+                    testCase.positions(), testCase.stationsToAdd());
+
+            boolean passed = closeEnough(bruteForce, testCase.expected(), 1e-9)
+                    && closeEnough(priorityQueue, testCase.expected(), 1e-9)
+                    && closeEnough(binarySearch, testCase.expected(), 2 * PRECISION);
+
+            System.out.printf(
+                    "Test %d | arr=%s | k=%d | expected=%.8f | brute=%.8f | heap=%.8f | binary=%.8f | passed=%b%n",
+                    i + 1,
+                    java.util.Arrays.toString(testCase.positions()),
+                    testCase.stationsToAdd(),
+                    testCase.expected(),
+                    bruteForce,
+                    priorityQueue,
+                    binarySearch,
+                    passed
+            );
+
+            if (!passed) {
+                throw new AssertionError("Example test failed at index " + i);
+            }
+        }
+
+        // Randomized cross-check:
+        // For small k, the O(n*k) greedy scan and heap greedy method should
+        // produce the same result. Binary search should be within PRECISION.
+        java.util.Random random = new java.util.Random(42);
+        int randomizedTrials = 2_000;
+
+        for (int trial = 0; trial < randomizedTrials; trial++) {
+            int n = 2 + random.nextInt(8); // 2 through 9 stations
+            int[] positions = new int[n];
+            positions[0] = random.nextInt(5);
+
+            // Generate sorted positions. Zero increments deliberately allow
+            // duplicate station positions as well as positive gaps.
+            for (int i = 1; i < n; i++) {
+                positions[i] = positions[i - 1] + random.nextInt(10);
+            }
+
+            int k = random.nextInt(11); // 0 through 10 new stations
+
+            double bruteForce = minimizeMaxDistanceBruteForce(positions, k);
+            double priorityQueue = minimizeMaxDistancePriorityQueue(positions, k);
+            double binarySearch = minimizeMaxDistanceBinarySearch(positions, k);
+
+            if (!closeEnough(bruteForce, priorityQueue, 1e-9)
+                    || !closeEnough(bruteForce, binarySearch, 2 * PRECISION)) {
+                throw new AssertionError(
+                        "Randomized mismatch. positions="
+                                + java.util.Arrays.toString(positions)
+                                + ", k=" + k
+                                + ", bruteForce=" + bruteForce
+                                + ", priorityQueue=" + priorityQueue
+                                + ", binarySearch=" + binarySearch
+                );
+            }
+        }
+
+        System.out.println("All " + randomizedTrials + " randomized cross-checks passed.");
+    }
+
+    private static boolean closeEnough(double actual, double expected, double tolerance) {
+        return Math.abs(actual - expected) <= tolerance;
+    }
+}
+

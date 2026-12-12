@@ -64,6 +64,46 @@ class KokoEatingBananas {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * Problem Statement:
  * Koko has `n` piles of bananas. `piles[i]` represents the number of bananas in the i-th pile.
@@ -301,6 +341,53 @@ class KokoEatingBananas2 {
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import java.util.*;
 
@@ -993,3 +1080,513 @@ class KokoEatingBananas3 {
         assert optimalResult == expected : "Optimal mismatch";
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * ============================================================================
+ * LEETCODE 875: KOKO EATING BANANAS
+ * ============================================================================
+ *
+ * ----------------------------------------------------------------------------
+ * 0. PROBLEM STATEMENT
+ * ----------------------------------------------------------------------------
+ * Koko loves to eat bananas. There are `n` piles of bananas, the `i`-th pile
+ * has `piles[i]` bananas. The guards have gone and will come back in `h` hours.
+ *
+ * Koko can decide her bananas-per-hour eating speed of `k`. Each hour, she
+ * chooses some pile of bananas and eats `k` bananas from that pile. If the
+ * pile has less than `k` bananas, she eats all of them instead and will not
+ * eat any more bananas during this hour.
+ *
+ * Koko likes to eat slowly but still wants to finish eating all the bananas
+ * before the guards return.
+ * Return the **minimum integer `k`** such that she can eat all the bananas
+ * within `h` hours.
+ *
+ * Example 1: piles = [3, 6, 7, 11], h = 8     -> 4
+ *   Hours at k = 4: ceil(3/4) + ceil(6/4) + ceil(7/4) + ceil(11/4) = 1 + 2 + 2 + 3 = 8 <= 8.
+ * Example 2: piles = [30, 11, 23, 4, 20], h = 5 -> 30
+ * Example 3: piles = [30, 11, 23, 4, 20], h = 6 -> 23
+ *
+ * Constraints:
+ * - 1 <= piles.length <= 10^4
+ * - piles.length <= h <= 10^9
+ * - 1 <= piles[i] <= 10^9
+ *
+ * ----------------------------------------------------------------------------
+ * 1. CLARIFYING QUESTIONS (Ask before writing code)
+ * ----------------------------------------------------------------------------
+ * 1. Is `h >= piles.length` always guaranteed so a valid speed `k` always exists?
+ *    -> Since Koko can eat from at most one pile per hour, if `h < piles.length`, finishing is impossible; `h >= piles.length` guarantees `k = max(piles)` always succeeds.
+ * 2. Must `k` be a positive integer (`k >= 1`)?
+ *    -> Prevents dividing by zero (`k = 0`) and sets our exact lower search bound to `low = 1`.
+ * 3. Can Koko split a single hour across two different piles if a pile finishes early?
+ *    -> Problem states she "will not eat any more bananas during this hour," which means each pile takes `ceil(piles[i] / k)` hours independently (order of piles does NOT matter!).
+ * 4. Can total hours required at small `k` exceed `Integer.MAX_VALUE` (`2^31 - 1`)?
+ *    -> Critical: with `N = 10^4` piles of `10^9` bananas each, at `k = 1` total hours is `10^13`, which overflows a 32-bit `int`! We MUST accumulate hours in a `long`.
+ * 5. Is `piles` unsorted, and should we treat it as read-only?
+ *    -> Confirms `piles` is not sorted (we shouldn't assume `piles[n - 1]` is the max) and we don't even need to sort it—just find `max(piles)` in O(N).
+ *
+ * ----------------------------------------------------------------------------
+ * 2. THE REASONING JOURNEY (Discovering Optimal from Brute Force)
+ * ----------------------------------------------------------------------------
+ * What is actually being asked & the binding constraint:
+ * Find the smallest positive integer speed `k` such that
+ * `sum_{i=0}^{n-1} ceil(piles[i] / k) <= h`.
+ * The binding constraint is **`1 <= piles[i] <= 10^9` and `1 <= piles.length <= 10^4`**:
+ * the answer space `[1, max(piles)]` spans up to `10^9` candidate speeds, making
+ * linear testing over candidate speeds (`O(N * maxPile) = 10^13` operations)
+ * completely impossible.
+ *
+ * --- APPROACH 1: Linear Speed Search from `k = 1` Upward (Brute Force) ---
+ * 0. Idea & Intuition:
+ *    Since we want the *minimum* valid speed `k`, start at the slowest possible
+ *    speed `k = 1`, compute total hours needed across all piles, and increment
+ *    `k = 1, 2, 3, ...` until `totalHours(k) <= h`.
+ * 1. What I'd naturally try:
+ *    `for (int k = 1; k <= maxPile; k++) if (canFinish(piles, h, k)) return k;`
+ * 2. Why it works:
+ *    Testing every speed in ascending order guarantees the very first valid speed
+ *    encountered is the minimum possible `k`.
+ * 3. Why it's too slow/costly:
+ *    If `piles = [1_000_000_000]` and `h = 1`, this loop tests `10^9` speeds,
+ *    taking O(N * M) time where `M = max(piles) = 10^9` -> Time Limit Exceeded!
+ * 4. What work is being repeated / wasted:
+ *    Testing `k = 1, 2, 3, ...` one by one when knowing `k = 500,000,000` is
+ *    too slow immediately proves *every* speed `< 500,000,000` is also too slow!
+ * 5. Property/observation that removes the bottleneck:
+ *    **Monotonicity of Feasibility:** As eating speed `k` increases, the total
+ *    hours needed `hours(k)` is monotonically non-increasing (`hours(k + 1) <= hours(k)`).
+ *    Therefore, `canFinish(k)` follows a crisp `[false, false, ..., false, true, true, ..., true]`
+ *    pattern across `[1, maxPile]`, and we want the **first `true`**!
+ * 6. Cost & transition to next approach:
+ *    Time Complexity: O(N * M) — where `N = piles.length` and `M = max(piles)`, because in the worst case we test all M speeds and scan all N piles per speed.
+ *    Space Complexity: O(1) — because only primitive counters (`k`, `hours`) are allocated.
+ *
+ * --- APPROACH 2: Mathematical Lower-Bound Jump + Linear Scan (Intermediate Heuristic) ---
+ * 0. Idea & Intuition:
+ *    Even if Koko could split hours across piles without ceiling rounding, she
+ *    must eat `totalBananas = sum(piles)` in `h` hours, so she needs at least
+ *    `minPossibleK = ceil(totalBananas / h)` bananas per hour! Starting our
+ *    linear scan at `k = ceil(totalBananas / h)` instead of `k = 1` skips huge
+ *    swaths of impossible speeds.
+ * 1. What I'd naturally try:
+ *    Compute `long sum = ...; int startK = (int) Math.max(1, (sum + h - 1) / h);`
+ *    and scan upward `k = startK, startK + 1, ...` until `canFinish(k)` is true.
+ * 2. Why it works:
+ *    `sum / h` is a strict mathematical lower bound on `k` because ceiling
+ *    rounding per pile can only *increase* total hours compared to continuous division.
+ * 3. Why it's still too slow/costly:
+ *    Consider `piles = [10^9, 1, 1, ..., 1]` (`N = 10^4`) and `h = 10^4`:
+ *    `sum ≈ 10^9`, `h = 10^4`, so `startK ≈ 10^5`, whereas the true answer is
+ *    `10^9`! The linear scan still walks through `10^9 - 10^5 ≈ 10^9` speeds
+ *    (`O(N * M)` worst-case).
+ * 4. What work is being repeated:
+ *    Still stepping `k++` linearly through `~10^9` candidate speeds instead of
+ *    halving the candidate range `[1, maxPile]` on every test!
+ * 5. Property/observation that removes the bottleneck:
+ *    Rather than stepping `k` by `+1`, run **Binary Search on the Answer Space**
+ *    `[1, maxPile]`:
+ *    - Any speed `k >= maxPile` finishes every pile in 1 hour (`N` hours total `<= h`),
+ *      so `high = maxPile` is always a valid upper bound!
+ *    - Test `mid = low + (high - low) / 2`:
+ *      - If `canFinish(mid)` is `true`: `mid` works! Record `answer = mid` and
+ *        try eating even slower (`high = mid - 1`).
+ *      - If `canFinish(mid)` is `false`: `mid` is too slow, so every speed
+ *        `<= mid` is also too slow; force faster speed (`low = mid + 1`).
+ * 6. Cost & transition to next approach:
+ *    Time Complexity: O(N * M) worst-case — because when `h == N` and `piles` has one huge pile `M` and `N - 1` ones, `startK = M / N` still leaves `M - M/N = O(M)` linear steps, each scanning N piles.
+ *    Space Complexity: O(1) — because only primitive variables (`sum`, `k`, `hours`) are used.
+ *
+ * --- APPROACH 3: Binary Search on Answer Space `[1, maxPile]` with Explicit `answer` (Optimal) ---
+ * 0. Idea & Intuition:
+ *    Search over the monotonic range of possible eating speeds `low = 1` to
+ *    `high = max(piles)`. Maintain an explicit `int answer = high;` (since
+ *    `max(piles)` is guaranteed to finish in `N <= h` hours).
+ *    At each `mid`:
+ *    Compute `totalHours = sum( (pile + mid - 1) / mid )` using `long` arithmetic.
+ *    - If `totalHours <= h`: Koko finishes in time! Save `answer = mid` and
+ *      search slower speeds (`high = mid - 1`).
+ *    - Else (`totalHours > h`): Koko is too slow; discard `<= mid` and search
+ *      faster speeds (`low = mid + 1`).
+ * 1. What I'd naturally try:
+ *    Find `maxPile` in one O(N) pass, initialize `low = 1`, `high = maxPile`,
+ *    `answer = maxPile`, and run the `while (low <= high)` binary search loop.
+ * 2. Why it works:
+ *    - Upper bound correctness: At `k = maxPile`, every pile has `piles[i] <= k`,
+ *      so each pile takes `1` hour (`N` hours total). Since constraints guarantee
+ *      `N <= h`, `k = maxPile` is *always* feasible.
+ *    - Monotonicity correctness: For every pile `p`, `ceil(p / k)` decreases or
+ *      stays flat as `k` grows, so `totalHours(k)` is non-increasing. Thus
+ *      `totalHours(k) <= h` is a step function `false -> true`, and saving
+ *      `answer = mid` whenever `totalHours <= h` while setting `high = mid - 1`
+ *      converges on the exact minimum feasible speed.
+ * 3. Why it's fast/lean enough:
+ *    For `maxPile = 10^9`, binary search takes at most `ceil(log2(10^9)) = 30`
+ *    iterations, and each iteration scans `N <= 10^4` piles -> at most
+ *    `3 * 10^5` simple integer operations (~1 ms in Java!), with zero extra memory.
+ * 4. What work is being repeated:
+ *    None—asymptotically optimal for unsorted piles since every pile must be
+ *    read at least once per candidate speed check.
+ * 5. Final Cost:
+ *    Time Complexity: O(N log M) — where `N = piles.length` and `M = max(piles)`, because finding `M` takes O(N) and binary search executes `O(log M)` iterations, each summing hours across all N piles in O(N) time.
+ *    Space Complexity: O(1) — because only fixed primitive variables (`low`, `high`, `mid`, `answer`, `totalHours`) are allocated.
+ *
+ * WHICH ONE WOULD I WRITE IN A 45-MINUTE INTERVIEW?
+ * -> Approach 3 (Binary Search on Answer Space `[1, maxPile]` with an explicit
+ *    `answer` variable and `long` hour accumulation).
+ *    Why: It is the canonical, textbook "Binary Search on Answer" solution—clean,
+ *    fast (`O(N log M)`), O(1) space, uses integer ceiling division `(pile + k - 1) / k`
+ *    to avoid floating-point precision bugs, and uses `long` to avoid overflow.
+ *
+ * ----------------------------------------------------------------------------
+ * 3. EDGE CASES
+ * ----------------------------------------------------------------------------
+ * - `h == piles.length` (minimum allowed `h` — 1 hour per pile):
+ *   e.g., `piles = [30, 11, 23, 4, 20], h = 5` -> must return `max(piles) = 30`.
+ * - Single-pile array (`piles.length == 1`):
+ *   - `piles = [10], h = 10` -> `k = 1`.
+ *   - `piles = [10], h = 3` -> `ceil(10 / 4) = 3 <= 3` -> `k = 4`.
+ *   - `piles = [10], h = 1` -> `k = 10`.
+ * - Huge `h` (`h = 10^9`, e.g. `piles = [3, 6, 7, 11], h = 1000000000`):
+ *   -> Koko can eat at the slowest possible speed `k = 1` (takes `27 <= 10^9` hours) -> returns `1`.
+ * - Integer overflow in total hours (`N = 10^4`, `piles[i] = 10^9`, `k = 1`):
+ *   -> Total hours = `10^13 > Integer.MAX_VALUE`; using `long hours` prevents overflow wrap-around to negative numbers (which would falsely satisfy `hours <= h`!).
+ * - Integer overflow in `(pile + mid - 1) / mid`:
+ *   -> If `pile = 10^9` and `mid = 10^9`, `pile + mid - 1 = 2 * 10^9 - 1` fits in `int`, EXCEPT if `pile` were `2 * 10^9` it would overflow `int`! Casting `(long) pile + mid - 1` makes ceiling division overflow-proof for all positive 32-bit `int` values.
+ *
+ * ----------------------------------------------------------------------------
+ * 4. KEY INSIGHT, EXAMPLES, DRY RUN, PITFALLS, PATTERNS & INTERVIEW SCRIPT
+ * ----------------------------------------------------------------------------
+ * KEY INSIGHT:
+ * Ask yourself: "When I'm asked for the *minimum* value `k` that satisfies a
+ * threshold condition (`hours(k) <= h`), and testing a candidate `k` is easy
+ * while computing `k` directly is hard, is `canFinish(k)` monotonic?"
+ * Correctness intuition: Faster eating never takes *more* hours (`k1 < k2 => hours(k1) >= hours(k2)`).
+ * That monotonicity turns an un-sortable optimization problem into a binary
+ * search over `[1, max(piles)]` where every `canFinish(mid) == true` updates
+ * `answer = mid` and narrows left (`high = mid - 1`).
+ *
+ * VISUAL EXAMPLE (ASCII Diagram on `piles = [3, 6, 7, 11]`, `h = 8`):
+ *
+ *   Candidate speed k:    1    2    3  |  4    5    6    7    8    9   10   11
+ *   Hours needed:        27   15   10  |  8    8    6    6    5    5    5    4
+ *   Feasible (<= 8 hrs):  F    F    F  |  T    T    T    T    T    T    T    T
+ *                                         ^
+ *                                  minimum valid k = 4
+ *
+ *   Step 1: low=1, high=11 -> mid=6 -> hours = 1+1+2+2 = 6 <= 8 (TRUE)  -> answer=6, high=5
+ *   Step 2: low=1, high=5  -> mid=3 -> hours = 1+2+3+4 = 10 > 8 (FALSE) -> low=4
+ *   Step 3: low=4, high=5  -> mid=4 -> hours = 1+2+2+3 = 8 <= 8 (TRUE)  -> answer=4, high=3
+ *   Loop ends (`low=4 > high=3`) -> returns `answer = 4`!
+ *
+ * DRY RUN (Optimal Binary Search on `piles = [3, 6, 7, 11]`, `h = 8`):
+ *   | Iter | low | high | mid | Per-pile hours (`ceil(p/mid)`) | totalHours | `<= 8`? | Action                    | answer |
+ *   |------|-----|------|-----|--------------------------------|------------|---------|---------------------------|--------|
+ *   | init |  1  |  11  |  -  |               -                |     -      |    -    | Initialize `answer = 11`  |   11   |
+ *   |  1   |  1  |  11  |  6  | `1 + 1 + 2 + 2`                |     6      |  TRUE   | `answer = 6`, `high = 5`  |   6    |
+ *   |  2   |  1  |  5   |  3  | `1 + 2 + 3 + 4`                |    10      |  FALSE  | `low = 3 + 1 = 4`         |   6    |
+ *   |  3   |  4  |  5   |  4  | `1 + 2 + 2 + 3`                |     8      |  TRUE   | `answer = 4`, `high = 3`  |   4    |
+ *   | end  |  4  |  3   |  -  |               -                |     -      |    -    | `low > high` -> return `4`|   4    |
+ *
+ * PITFALLS (Tempting Mistakes & How to Avoid Them):
+ * 1. Accumulating `totalHours` in a 32-bit `int` instead of `long`:
+ *    - **Fatal overflow bug!** On `piles = [10^9, 10^9, ...]` (`10^4` times) and `mid = 1`, `totalHours = 10^13` wraps around in `int` to a negative number, making `totalHours <= h` falsely `true` and returning `k = 1`!
+ *    - **Fix:** Always declare `long totalHours = 0;` (and early-exit inside `canFinish` as soon as `totalHours > h`).
+ * 2. Using floating-point `Math.ceil((double) pile / mid)`:
+ *    - Works for `10^9`, but for larger `long` values `double` has only 53 bits of mantissa precision and introduces slow `double` conversions.
+ *    - **Fix:** Use pure integer ceiling division: `((long) pile + mid - 1) / mid` (or `pile / mid + (pile % mid == 0 ? 0 : 1)`).
+ * 3. Setting `low = 0` instead of `low = 1`:
+ *    - `k = 0` causes `ArithmeticException: / by zero` if `mid` ever reaches `0` (e.g., `low = 0, high = 1 -> mid = 0`). Koko must eat at least 1 banana per hour, so `low = 1`.
+ *
+ * PATTERN RECOGNITION:
+ * - "When you see **'minimum X such that condition(X) holds'** (or **'maximum X such that condition(X) holds'**) over an integer range where feasibility is monotonic, think **Binary Search on Answer Space**."
+ * - Transfers directly to:
+ *   1. LeetCode 1011: Capacity To Ship Packages Within D Days (exact same pattern: `low = max(weights)`, `high = sum(weights)`).
+ *   2. LeetCode 410: Split Array Largest Sum (minimize maximum subarray sum across `k` splits).
+ *   3. LeetCode 1482: Minimum Number of Days to Make m Bouquets.
+ *
+ * INTERVIEW SCRIPT (How to say this out loud):
+ * "Testing every eating speed `k` linearly from `1` up to `max(piles)` would take
+ * `O(N * M)` time, which times out since piles can have up to `10^9` bananas.
+ * Notice that eating speed has a monotonic property: if Koko can finish all
+ * piles within `h` hours at speed `k`, she can also finish at any speed `> k`.
+ * And if she cannot finish at speed `k`, no slower speed `< k` can work either.
+ * That lets us binary search directly over the answer space `[1, max(piles)]`.
+ * I'll initialize an explicit `answer` variable to `max(piles)`—which is always
+ * valid since `h >= piles.length`—and at each `mid`, compute the total hours
+ * using `long` integer ceiling division `(pile + mid - 1) / mid`. Whenever
+ * `totalHours <= h`, I save `answer = mid` and try slower speeds (`high = mid - 1`);
+ * otherwise I search faster speeds (`low = mid + 1`). That gives us `O(N log M)`
+ * time and `O(1)` space."
+ *
+ * ----------------------------------------------------------------------------
+ * 5. FOLLOW-UPS
+ * ----------------------------------------------------------------------------
+ * Q1: Can we tighten the binary search bounds `[low, high]` using math to save
+ *     a few iterations?
+ * A1: Yes! Since Koko must eat `totalBananas = sum(piles)` in `h` hours even if
+ *     hours could be split across piles, `low = Math.max(1, (int) ((totalBananas + h - 1) / h))`.
+ *     Similarly, every pile takes at least 1 hour, leaving `h - n` extra hours
+ *     to split across piles, so `high = Math.min(maxPile, (int) ((totalBananas - n) / (h - n + 1) + 1))`
+ *     when `h > n`. Asymptotic complexity remains `O(N log M)`, though practical
+ *     iterations drop significantly.
+ *
+ * Q2: What if Koko CAN continue eating from a second pile in the same hour if
+ *     she finishes a pile with leftover capacity?
+ * A2: Then the order of piles still wouldn't matter—she simply eats `k` bananas
+ *     per hour continuously across the combined total `totalBananas`! The minimum
+ *     speed would have a closed-form O(N) formula: `ceil(totalBananas / h) = (totalBananas + h - 1) / h`,
+ *     requiring no binary search at all.
+ *
+ * Q3: What if `piles` is dynamic (piles are added/updated) or we have `Q` queries
+ *     with different `h` values on the same static `piles` array?
+ * A3: For `Q` queries on a static `piles` array, each query independently runs
+ *     our binary search in `O(N log M)` time and `O(1)` extra space (`O(Q * N log M)` total).
+ *
+ * ----------------------------------------------------------------------------
+ * 6. JAVA CODE (Idiomatic Java 21+, Self-Contained & Runnable)
+ * ----------------------------------------------------------------------------
+ */
+public class KokoEatingBananas {
+
+    /**
+     * APPROACH 1: Linear Speed Search from `k = 1` Upward (Brute Force)
+     *
+     * Note: Only suitable for small `max(piles)` in unit tests; would TLE on `10^9`.
+     * Time Complexity:  O(N * M) — where `N = piles.length` and `M = max(piles)`.
+     * Space Complexity: O(1) — uses only primitive variables.
+     */
+    public static int minEatingSpeedBruteForce(int[] piles, int h) {
+        int maxPile = 0;
+        for (int pile : piles) {
+            maxPile = Math.max(maxPile, pile);
+        }
+
+        for (int k = 1; k <= maxPile; k++) {
+            if (canFinish(piles, h, k)) {
+                return k;
+            }
+        }
+        return maxPile;
+    }
+
+    /**
+     * APPROACH 2: Mathematical Lower-Bound Jump + Linear Scan (Intermediate)
+     *
+     * Time Complexity:  O(N * M) worst-case — skips speeds below `ceil(sum / h)`,
+     *                   but still steps linearly up to `M` when one pile dominates.
+     * Space Complexity: O(1) — uses only primitive variables.
+     */
+    public static int minEatingSpeedLowerBoundLinear(int[] piles, int h) {
+        long totalBananas = 0;
+        int maxPile = 0;
+        for (int pile : piles) {
+            totalBananas += pile;
+            maxPile = Math.max(maxPile, pile);
+        }
+
+        // Koko must eat at least `ceil(totalBananas / h)` bananas/hour even with zero idle time.
+        int startK = (int) Math.max(1L, (totalBananas + h - 1L) / h);
+
+        for (int k = startK; k <= maxPile; k++) {
+            if (canFinish(piles, h, k)) {
+                return k;
+            }
+        }
+        return maxPile;
+    }
+
+    /**
+     * APPROACH 3: Binary Search on Answer Space `[1, maxPile]` with Explicit `answer` (Optimal)
+     *
+     * Step-by-step Complexity:
+     * - Step 1 (Find `maxPile`): O(N) time, O(1) space.
+     * - Step 2 (Binary Search):  `O(log M)` iterations over `[1, M]` (`M = max(piles) <= 10^9`,
+     *   so at most 30 iterations); each iteration calls `canFinish` in O(N) time.
+     *
+     * Total Time Complexity:  O(N log M) — at most `30 * N` integer operations.
+     * Total Space Complexity: O(1) — uses only fixed primitive variables (`low`, `high`, `mid`, `answer`, `hours`).
+     */
+    public static int minEatingSpeedOptimal(int[] piles, int h) {
+        if (piles == null || piles.length == 0) {
+            throw new IllegalArgumentException("Piles array must be non-empty.");
+        }
+
+        // Find the largest pile: at speed `k = maxPile`, each of the `n` piles takes 1 hour,
+        // so Koko finishes in `n` hours (`<= h` per constraints). Thus `maxPile` is a guaranteed upper bound.
+        int maxPile = 0;
+        for (int pile : piles) {
+            maxPile = Math.max(maxPile, pile);
+        }
+
+        int low = 1;
+        int high = maxPile;
+
+        // Explicit `answer` variable initialized to `maxPile` (our guaranteed valid upper bound).
+        // Concrete example: piles = [3, 6, 7, 11], h = 8 -> `answer` starts at 11, updates to 6, then 4, and is returned.
+        int answer = maxPile;
+
+        while (low <= high) {
+            int mid = low + (high - low) / 2;
+
+            if (canFinish(piles, h, mid)) {
+                // `mid` bananas/hour is fast enough! Record `mid` as our best-so-far minimum speed
+                // and search the left half `[low, mid - 1]` to see if Koko can eat even slower.
+                answer = mid;
+                high = mid - 1;
+            } else {
+                // `mid` is too slow (`totalHours > h`); discard `mid` and all slower speeds.
+                low = mid + 1;
+            }
+        }
+
+        return answer;
+    }
+
+    /**
+     * Helper predicate: returns `true` iff Koko can finish all piles within `h` hours at speed `speed`.
+     */
+    private static boolean canFinish(int[] piles, int h, int speed) {
+        // MUST use `long`: with 10^4 piles of 10^9 bananas at speed = 1, totalHours = 10^13 > Integer.MAX_VALUE.
+        long totalHours = 0;
+
+        for (int pile : piles) {
+            // Pure integer ceiling division `ceil(pile / speed)` without floating-point rounding risk.
+            totalHours += ((long) pile + speed - 1L) / speed;
+
+            // Early exit as soon as Koko exceeds the guard deadline `h`.
+            if (totalHours > h) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Java 21+ record for clean, self-documenting test cases.
+    private record TestCase(String name, int[] piles, int h, int expected) {}
+
+    public static void main(String[] args) {
+        List<TestCase> testCases = List.of(
+            new TestCase("Example 1: Standard case", new int[]{3, 6, 7, 11}, 8, 4),
+            new TestCase("Example 2: h == piles.length", new int[]{30, 11, 23, 4, 20}, 5, 30),
+            new TestCase("Example 3: h == piles.length + 1", new int[]{30, 11, 23, 4, 20}, 6, 23),
+            new TestCase("Edge: Single pile exact division", new int[]{10}, 5, 2),
+            new TestCase("Edge: Single pile ceiling division", new int[]{10}, 3, 4),
+            new TestCase("Edge: Single pile h = 1", new int[]{10}, 1, 10),
+            new TestCase("Edge: Huge h -> minimum speed 1", new int[]{3, 6, 7, 11}, 1_000_000_000, 1),
+            new TestCase("Edge: All piles equal 1", new int[]{1, 1, 1, 1}, 4, 1)
+        );
+
+        System.out.println("Running cross-checks across Brute Force, Lower-Bound Linear, and Optimal Binary Search...\n");
+
+        for (TestCase tc : testCases) {
+            int resBrute = minEatingSpeedBruteForce(tc.piles(), tc.h());
+            int resLowerLinear = minEatingSpeedLowerBoundLinear(tc.piles(), tc.h());
+            int resOptimal = minEatingSpeedOptimal(tc.piles(), tc.h());
+
+            boolean passed = (resBrute == tc.expected())
+                          && (resLowerLinear == tc.expected())
+                          && (resOptimal == tc.expected());
+
+            if (!passed) {
+                throw new AssertionError(
+                    "FAILED [" + tc.name() + "]: expected " + tc.expected()
+                    + ", got brute=" + resBrute
+                    + ", lowerLinear=" + resLowerLinear
+                    + ", optimal=" + resOptimal
+                );
+            }
+
+            System.out.printf("PASS | %-36s | piles=%-22s h=%-10d -> %d%n",
+                tc.name(), Arrays.toString(tc.piles()), tc.h(), resOptimal);
+        }
+
+        // Separate overflow-stress test on 10^9 values (skipping O(N * M) brute force).
+        int[] hugePiles = new int[]{1_000_000_000, 1_000_000_000, 1_000_000_000};
+        int hugeResult = minEatingSpeedOptimal(hugePiles, 3);
+        if (hugeResult != 1_000_000_000) {
+            throw new AssertionError("FAILED huge overflow test: expected 1000000000, got " + hugeResult);
+        }
+        System.out.printf("PASS | %-36s | piles=%-22s h=%-10d -> %d%n",
+            "Stress: 10^9 overflow guard", "[1e9, 1e9, 1e9]", 3, hugeResult);
+
+        System.out.println("\nAll " + (testCases.size() + 1) + " test cases passed!");
+    }
+}
+
+/*
+ * ----------------------------------------------------------------------------
+ * 7. SUMMARY
+ * ----------------------------------------------------------------------------
+ * - Core Pattern:
+ *   Binary Search on Answer Space (`[1, max(piles)]`) with a monotonic
+ *   feasibility helper `canFinish(speed)` and an explicit `answer` variable.
+ *
+ * - Key Observation:
+ *   Total eating time `sum(ceil(pile / k))` is monotonically non-increasing as
+ *   speed `k` grows, turning `canFinish(k)` into `[false, ..., false, true, ..., true]`
+ *   over `[1, max(piles)]`—letting us find the minimum valid `k` in `O(N log M)`.
+ *
+ * - Worth Memorizing vs. Understanding:
+ *   * Understand WHY `low = 1` and `high = max(piles)` bound the answer space
+ *     (since `h >= piles.length` guarantees `k = max(piles)` finishes in `n <= h` hours).
+ *   * Memorize integer ceiling division `((long) pile + speed - 1L) / speed` and
+ *     `long totalHours` to prevent floating-point errors and 32-bit `int` overflow.
+ *
+ * - Most Common Trap:
+ *   Accumulating `totalHours` in an `int` instead of a `long`—when `N = 10^4`
+ *   piles have `10^9` bananas and `mid = 1`, `10^13` overflows `int` into a
+ *   negative number and falsely passes `totalHours <= h`.
+ *
+ * - One-Line Mental Trigger:
+ *   "Minimize speed/capacity to meet a deadline -> binary search `[1, max]`
+ *   with `long` ceiling hours; when `totalHours <= h`, save `answer = mid` and go left."
+ * ============================================================================
+ */

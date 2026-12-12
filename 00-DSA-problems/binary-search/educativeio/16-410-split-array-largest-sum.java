@@ -786,6 +786,55 @@ class SplitArrayLargestSum {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * Problem Statement:
  * Given an integer array `nums` and an integer `k`, split `nums` into `k` non-empty 
@@ -1074,6 +1123,48 @@ class SplitArrayLargestSum2 {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class SplitArrayLargestSum3 {
 
     public static void main(String[] args) {
@@ -1141,3 +1232,4 @@ class SplitArrayLargestSum3 {
         return true; // valid split
     }
 }
+
