@@ -81,6 +81,56 @@ class MinimumMultiplicationsToReachEnd1 {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class MinimumMultiplicationsToReachEnd {
 
     private static final int MOD = 100000;

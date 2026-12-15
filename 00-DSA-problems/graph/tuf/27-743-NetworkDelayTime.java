@@ -91,6 +91,48 @@ class NetworkDelayTime1 {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class NetworkDelayTime2 {
 
     record Edge(int node, int travelTime) {
@@ -154,6 +196,51 @@ class NetworkDelayTime2 {
     }
 
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class NetworkDelayTime {
 

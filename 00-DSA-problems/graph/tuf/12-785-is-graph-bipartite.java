@@ -72,6 +72,50 @@ class IsGraphBipartite {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class Solution {
     public boolean isBipartite(int[][] graph) {
         int n = graph.length;

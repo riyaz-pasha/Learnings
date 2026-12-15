@@ -47,6 +47,49 @@ class EventualSafeStates {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class SolutionKahn {
     public List<Integer> eventualSafeNodes(int[][] graph) {
         int n = graph.length;
@@ -92,6 +135,47 @@ class SolutionKahn {
      * Complexity: O(V + E) time, O(V + E) extra space for reversed graph and queue.
      */
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class Solution {
     public List<Integer> eventualSafeNodes(int[][] graph) {

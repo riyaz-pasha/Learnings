@@ -272,6 +272,49 @@ public class LongestCycle {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import java.util.*;
 
 /**
@@ -815,6 +858,43 @@ public class LongestCycleInGraph {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import java.util.*;
 
 /**
@@ -1205,4 +1285,1402 @@ public class LongestCycleInGraph {
         return longestCycleLength;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*
+ * LeetCode 2360 - Longest Cycle in a Graph
+ *
+ * Difficulty: Hard
+ *
+ * --------------------------------------------------------------------------
+ * PROBLEM STATEMENT
+ * --------------------------------------------------------------------------
+ *
+ * We are given a directed graph containing n nodes numbered from 0 to n - 1.
+ *
+ * Each node has AT MOST ONE outgoing edge.
+ *
+ * The graph is represented by an integer array edges:
+ *
+ *     edges[i] = j  =>  There is a directed edge from node i to node j.
+ *     edges[i] = -1 =>  Node i has no outgoing edge.
+ *
+ * Return the length of the longest directed cycle.
+ *
+ * Return -1 if the graph does not contain any cycle.
+ *
+ * Constraints:
+ *
+ *     2 <= n <= 100,000
+ *     -1 <= edges[i] < n
+ *     edges[i] != i
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 1. UNDERSTANDING THE GRAPH
+ * --------------------------------------------------------------------------
+ *
+ * The most important observation is:
+ *
+ *     EVERY NODE HAS AT MOST ONE OUTGOING EDGE.
+ *
+ * This is a special type of directed graph, often called a functional graph
+ * (more precisely, a partial functional graph because some nodes have no
+ * outgoing edge).
+ *
+ * Unlike a general directed graph, we do not have multiple outgoing choices
+ * from a node.
+ *
+ * For example:
+ *
+ *     edges = [3, 3, 4, 2, 3]
+ *
+ *     0 -> 3
+ *     1 -> 3
+ *     2 -> 4
+ *     3 -> 2
+ *     4 -> 3
+ *
+ * Graphically:
+ *
+ *          0       1
+ *           \     /
+ *             3
+ *            / \
+ *           2   |
+ *           |   |
+ *           4 <-+
+ *
+ * The cycle is:
+ *
+ *     3 -> 2 -> 4 -> 3
+ *
+ * Cycle length = 3.
+ *
+ * Nodes 0 and 1 are not part of the cycle. They are simply paths leading
+ * into the cycle.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 2. IMPORTANT PROPERTIES OF THIS GRAPH
+ * --------------------------------------------------------------------------
+ *
+ * Because every node has at most one outgoing edge:
+ *
+ * 1. Starting from any node, there is only one possible direction to follow.
+ *
+ * 2. A traversal can:
+ *
+ *      a. Reach -1:
+ *             The path terminates. No cycle was found in this traversal.
+ *
+ *      b. Reach an already visited node:
+ *             We need to determine whether that node belongs to the
+ *             CURRENT traversal or an earlier traversal.
+ *
+ *      c. Reach a node currently in the traversal:
+ *             We have found a cycle.
+ *
+ * 3. A cycle can have incoming paths (tails), but those incoming nodes
+ *    must not contribute to the cycle length.
+ *
+ * 4. Different graph components can contain different cycles.
+ *    We need the maximum cycle length across the entire graph.
+ *
+ * 5. We must distinguish between:
+ *
+ *      - A node visited during the current traversal.
+ *      - A node visited during an earlier, completed traversal.
+ *
+ * This distinction is the key to solving the problem efficiently.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 3. APPROACH 1: BRUTE FORCE - START A NEW TRAVERSAL FROM EVERY NODE
+ * --------------------------------------------------------------------------
+ *
+ * INTUITION:
+ *
+ * Start from every node independently.
+ *
+ * For each starting node:
+ *
+ *     1. Follow the outgoing edges.
+ *     2. Maintain a HashMap storing the first step at which each node
+ *        was visited.
+ *     3. Stop when:
+ *
+ *           - We reach -1, or
+ *           - We encounter a node already present in the HashMap.
+ *
+ *     4. If we encounter an already visited node, a cycle exists.
+ *
+ *        Suppose:
+ *
+ *             firstSeenStep[node] = 2
+ *             currentStep = 5
+ *
+ *        Then:
+ *
+ *             cycleLength = 5 - 2 = 3
+ *
+ * WHY?
+ *
+ * The node was first encountered at step 2.
+ * We came back to that same node at step 5.
+ *
+ * The nodes between those two occurrences form the cycle.
+ *
+ *
+ * EXAMPLE:
+ *
+ *     edges = [3, 3, 4, 2, 3]
+ *
+ * Starting from node 0:
+ *
+ *     0 -> 3 -> 2 -> 4 -> 3
+ *
+ * Step:
+ *
+ *     Node 0: first seen at step 0
+ *     Node 3: first seen at step 1
+ *     Node 2: first seen at step 2
+ *     Node 4: first seen at step 3
+ *
+ * We encounter node 3 again at step 4.
+ *
+ * Therefore:
+ *
+ *     cycleLength = 4 - 1 = 3
+ *
+ *
+ * TIME COMPLEXITY:
+ *
+ * For each starting node, we may traverse O(n) nodes.
+ *
+ * We repeat this for n starting nodes.
+ *
+ *     O(n * n) = O(n^2)
+ *
+ * SPACE COMPLEXITY:
+ *
+ * The HashMap can contain up to n nodes.
+ *
+ *     O(n)
+ *
+ * This approach is easy to understand, but it is too slow for n = 100,000.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * APPROACH 2: ITERATIVE DFS USING VISITED STATES - RECOMMENDED
+ * --------------------------------------------------------------------------
+ *
+ * This is the approach I recommend for interviews and for the actual
+ * LeetCode constraints.
+ *
+ * CORE IDEA:
+ *
+ * Instead of starting a completely independent traversal from every node,
+ * globally remember which nodes have already been processed.
+ *
+ * Maintain a state array:
+ *
+ *     state[node] = 0  =>  Node has not been visited.
+ *
+ *     state[node] = 1  =>  Node is part of the CURRENT traversal.
+ *
+ *     state[node] = 2  =>  Node has already been completely processed.
+ *
+ *
+ * WHY DO WE NEED THREE STATES?
+ *
+ * Consider this graph:
+ *
+ *     0 -> 3 -> 2 -> 4 -> 3
+ *
+ * Starting at node 0:
+ *
+ *     0 -> 3 -> 2 -> 4 -> 3
+ *
+ * When we encounter node 3 again, we know that it is part of the current
+ * traversal because its state is 1.
+ *
+ * Hence, we found a cycle.
+ *
+ * Now suppose we start from node 1:
+ *
+ *     1 -> 3
+ *
+ * Node 3 has already been processed.
+ *
+ * Its state is 2, not 1.
+ *
+ * Therefore, we must NOT consider this as a newly discovered cycle.
+ *
+ *
+ * HOW DO WE CALCULATE THE CYCLE LENGTH?
+ *
+ * We maintain another array:
+ *
+ *     positionInPath[node]
+ *
+ * This stores the index at which the node was added to the current path.
+ *
+ * We also maintain:
+ *
+ *     path[]
+ *
+ * This stores the nodes visited in the current traversal.
+ *
+ * Suppose the traversal is:
+ *
+ *     0 -> 3 -> 2 -> 4 -> 3
+ *
+ * The path array is:
+ *
+ *     Index:  0  1  2  3
+ *     Node:   0  3  2  4
+ *
+ * When we encounter node 3 again:
+ *
+ *     positionInPath[3] = 1
+ *     pathSize = 4
+ *
+ * Therefore:
+ *
+ *     cycleLength = pathSize - positionInPath[3]
+ *
+ *                 = 4 - 1
+ *
+ *                 = 3
+ *
+ * Notice that node 0 is excluded because it is not part of the cycle.
+ *
+ *
+ * IMPLEMENTATION STEPS:
+ *
+ * 1. Iterate through all nodes.
+ *
+ * 2. If state[start] is not 0, skip it.
+ *    The node has already been processed.
+ *
+ * 3. Otherwise, start following outgoing edges.
+ *
+ * 4. While:
+ *
+ *       - Current node is not -1.
+ *       - Current node has state 0.
+ *
+ *    Mark the node as state 1, record its position in the path, and move
+ *    to its outgoing neighbor.
+ *
+ * 5. When traversal stops:
+ *
+ *       Case A: current == -1
+ *           We reached the end of a path.
+ *           No cycle was found in this traversal.
+ *
+ *       Case B: state[current] == 2
+ *           We reached a previously completed node.
+ *           No new cycle was found in this traversal.
+ *
+ *       Case C: state[current] == 1
+ *           We encountered a node in the current path.
+ *           A cycle exists.
+ *
+ * 6. Calculate the cycle length if a cycle was found.
+ *
+ * 7. Mark every node in the current path as state 2.
+ *    This is important because we do not want to process these nodes again.
+ *
+ *
+ * WHY IS AN ITERATIVE APPROACH PREFERRED?
+ *
+ * A path can contain up to 100,000 nodes.
+ *
+ * Recursive DFS can create a call stack containing up to 100,000 calls.
+ * Java may throw StackOverflowError for such a deep recursion.
+ *
+ * Iterative DFS avoids this problem.
+ *
+ *
+ * TIME COMPLEXITY:
+ *
+ * Every node is:
+ *
+ *     - Added to a path at most once.
+ *     - Marked as completely processed exactly once.
+ *
+ * Every outgoing edge is followed at most once during the main traversal.
+ *
+ * Therefore:
+ *
+ *     O(n)
+ *
+ * SPACE COMPLEXITY:
+ *
+ *     state[]             = O(n)
+ *     positionInPath[]    = O(n)
+ *     path[]              = O(n)
+ *
+ * Total:
+ *
+ *     O(n)
+ *
+ *
+ * --------------------------------------------------------------------------
+ * APPROACH 3: KAHN'S ALGORITHM - INDEGREE / TOPOLOGICAL PRUNING
+ * --------------------------------------------------------------------------
+ *
+ * This is another excellent O(n) solution.
+ *
+ * It uses a completely different observation.
+ *
+ * CORE IDEA:
+ *
+ * Every node in a directed cycle has at least one incoming edge from
+ * another node in that same cycle.
+ *
+ * We can repeatedly remove nodes having indegree 0.
+ *
+ * After removing all such nodes, the nodes remaining in this particular
+ * graph are exactly the nodes belonging to cycles.
+ *
+ *
+ * WHAT IS INDEGREE?
+ *
+ * Indegree of a node = Number of incoming edges to that node.
+ *
+ * Example:
+ *
+ *     edges = [3, 3, 4, 2, 3]
+ *
+ * The edges are:
+ *
+ *     0 -> 3
+ *     1 -> 3
+ *     2 -> 4
+ *     3 -> 2
+ *     4 -> 3
+ *
+ * Indegrees:
+ *
+ *     Node 0: 0
+ *     Node 1: 0
+ *     Node 2: 1
+ *     Node 3: 3
+ *     Node 4: 1
+ *
+ *
+ * STEP 1: ADD ALL NODES WITH INDEGREE 0 TO A QUEUE.
+ *
+ * Initially:
+ *
+ *     Queue = [0, 1]
+ *
+ *
+ * STEP 2: REMOVE NODES FROM THE QUEUE.
+ *
+ * Remove node 0:
+ *
+ *     0 -> 3
+ *
+ * Removing node 0 means removing its outgoing edge.
+ *
+ * Therefore:
+ *
+ *     indegree[3] = 3 - 1 = 2
+ *
+ * Remove node 1:
+ *
+ *     1 -> 3
+ *
+ * Therefore:
+ *
+ *     indegree[3] = 2 - 1 = 1
+ *
+ * Nodes 2, 3, and 4 still have positive indegrees.
+ *
+ * They form:
+ *
+ *     3 -> 2 -> 4 -> 3
+ *
+ * No more nodes can be removed.
+ *
+ * These remaining nodes are exactly the cycle nodes.
+ *
+ * STEP 3: COUNT THE CYCLES.
+ *
+ * Traverse each remaining, unvisited node.
+ *
+ * Count the number of nodes until we return to an already visited node.
+ *
+ * Keep the maximum cycle length.
+ *
+ *
+ * WHY DOES THIS WORK?
+ *
+ * Consider a path that eventually terminates:
+ *
+ *     0 -> 1 -> 2 -> -1
+ *
+ * Node 0 has indegree 0, so we remove it.
+ *
+ * After removing node 0, node 1 has indegree 0.
+ *
+ * We remove node 1.
+ *
+ * Now node 2 has indegree 0.
+ *
+ * We remove node 2.
+ *
+ * Thus, nodes that do not belong to cycles are eventually eliminated.
+ *
+ * For a cycle:
+ *
+ *     0 -> 1 -> 2 -> 0
+ *
+ * Every node has at least one incoming edge from another cycle node.
+ *
+ * Removing nodes outside the cycle cannot remove these cycle edges.
+ *
+ * Therefore, the cycle nodes remain.
+ *
+ *
+ * IMPORTANT:
+ *
+ * This simple interpretation of the remaining nodes relies on the
+ * special constraint that every node has at most one outgoing edge.
+ *
+ * In a general directed graph, removing indegree-zero nodes can leave
+ * additional non-cycle nodes downstream of cycles.
+ *
+ *
+ * TIME COMPLEXITY:
+ *
+ * Building indegree:
+ *
+ *     O(n)
+ *
+ * Processing the queue:
+ *
+ *     Every node is inserted and removed at most once.
+ *
+ *     O(n)
+ *
+ * Counting remaining cycles:
+ *
+ *     Every remaining node is visited once.
+ *
+ *     O(n)
+ *
+ * Total:
+ *
+ *     O(n)
+ *
+ * SPACE COMPLEXITY:
+ *
+ *     indegree[]  = O(n)
+ *     queue       = O(n)
+ *     visited[]   = O(n)
+ *
+ * Total:
+ *
+ *     O(n)
+ *
+ *
+ * --------------------------------------------------------------------------
+ * APPROACH 4: RECURSIVE DFS USING THREE COLORS
+ * --------------------------------------------------------------------------
+ *
+ * This is conceptually similar to iterative DFS.
+ *
+ * We use three states:
+ *
+ *     0 = UNVISITED
+ *     1 = VISITING
+ *     2 = COMPLETED
+ *
+ * During DFS, maintain the depth of each node in the current recursion path.
+ *
+ * Suppose:
+ *
+ *     0 -> 3 -> 2 -> 4 -> 3
+ *
+ * Depths:
+ *
+ *     depth[0] = 0
+ *     depth[3] = 1
+ *     depth[2] = 2
+ *     depth[4] = 3
+ *
+ * When node 4 points to node 3:
+ *
+ *     depth[4] = 3
+ *     depth[3] = 1
+ *
+ * Cycle length:
+ *
+ *     depth[4] - depth[3] + 1
+ *
+ *         = 3 - 1 + 1
+ *
+ *         = 3
+ *
+ * If the next node has state 1, it is an ancestor in the current DFS path.
+ *
+ * If the next node has state 2, it belongs to a previously completed path.
+ *
+ * This approach also takes O(n) time and O(n) auxiliary space.
+ *
+ * HOWEVER:
+ *
+ * Recursion depth can reach 100,000.
+ *
+ * Java may throw StackOverflowError.
+ *
+ * So this implementation is useful for understanding DFS cycle detection,
+ * but the iterative DFS implementation is safer for these constraints.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 4. WHICH APPROACH SHOULD WE USE?
+ * --------------------------------------------------------------------------
+ *
+ * Approach                         Time       Space
+ * ---------------------------------------------------
+ * Brute force from every node      O(n^2)     O(n)
+ * Iterative DFS with states        O(n)       O(n)
+ * Kahn's algorithm                 O(n)       O(n)
+ * Recursive DFS with states        O(n)       O(n)
+ *
+ * MY RECOMMENDATION:
+ *
+ * 1. Learn iterative DFS with three states.
+ *    It is a natural solution for cycle detection and avoids stack overflow.
+ *
+ * 2. Learn Kahn's algorithm as an alternative.
+ *    It gives a useful way to identify cycle nodes through indegree pruning.
+ *
+ * 3. Understand recursive DFS because the same three-state cycle-detection
+ *    concept is useful in many general directed-graph problems.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 5. EDGE CASES TO REMEMBER
+ * --------------------------------------------------------------------------
+ *
+ * Case 1: No cycle
+ *
+ *     edges = [2, -1, 3, 1]
+ *
+ *     0 -> 2 -> 3 -> 1 -> -1
+ *
+ *     Result = -1
+ *
+ *
+ * Case 2: One cycle containing all nodes
+ *
+ *     edges = [1, 2, 0]
+ *
+ *     0 -> 1 -> 2 -> 0
+ *
+ *     Result = 3
+ *
+ *
+ * Case 3: A tail leading into a cycle
+ *
+ *     edges = [1, 2, 3, 1]
+ *
+ *     0 -> 1 -> 2 -> 3 -> 1
+ *
+ *     Cycle = 1 -> 2 -> 3 -> 1
+ *
+ *     Result = 3
+ *
+ *     Node 0 must NOT be counted.
+ *
+ *
+ * Case 4: Multiple independent cycles
+ *
+ *     edges = [1, 0, 3, 4, 2]
+ *
+ *     Cycle 1: 0 -> 1 -> 0       Length = 2
+ *     Cycle 2: 2 -> 3 -> 4 -> 2  Length = 3
+ *
+ *     Result = 3
+ *
+ *
+ * Case 5: All nodes terminate
+ *
+ *     edges = [-1, -1, -1]
+ *
+ *     Result = -1
+ *
+ *
+ * Case 6: A path enters a previously processed cycle
+ *
+ *     edges = [2, 2, 3, 1]
+ *
+ *     Start from node 0:
+ *
+ *         0 -> 2 -> 3 -> 1 -> 2
+ *
+ *     The cycle is:
+ *
+ *         2 -> 3 -> 1 -> 2
+ *
+ *     Later, starting from another node must not count this cycle again.
+ *
+ *
+ * --------------------------------------------------------------------------
+ * 6. FINAL INTERVIEW TAKEAWAY
+ * --------------------------------------------------------------------------
+ *
+ * Whenever a directed graph has at most one outgoing edge per node,
+ * think about following the unique outgoing path.
+ *
+ * The key question is:
+ *
+ *     "Have I reached a node from the CURRENT traversal,
+ *      or a node from an EARLIER traversal?"
+ *
+ * That distinction leads directly to the three-state DFS solution.
+ *
+ * For this problem, use:
+ *
+ *     state = 0 -> Unvisited
+ *     state = 1 -> Currently in traversal
+ *     state = 2 -> Fully processed
+ *
+ * When we encounter state 1, calculate:
+ *
+ *     cycleLength = currentPathSize - positionInPath[cycleEntry]
+ *
+ * This gives an O(n) solution.
+ */
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Queue;
+
+class Solution {
+
+    /*
+     * ======================================================================
+     * RECOMMENDED SOLUTION
+     * ITERATIVE DFS WITH THREE STATES
+     * ======================================================================
+     *
+     * Time Complexity:  O(n)
+     * Space Complexity: O(n)
+     *
+     * This is the method LeetCode invokes.
+     */
+    public int longestCycle(int[] edges) {
+
+        int n = edges.length;
+
+        /*
+         * State of every node:
+         *
+         * 0 = UNVISITED
+         *
+         * 1 = CURRENTLY VISITING
+         *     The node belongs to the current traversal path.
+         *
+         * 2 = COMPLETED
+         *     The node has already been fully processed.
+         */
+        int[] state = new int[n];
+
+        /*
+         * positionInPath[node] tells us the index at which this node
+         * appears in the current traversal path.
+         *
+         * We only use this value when state[node] == 1.
+         *
+         * Therefore, we do not need to initialize this array to -1.
+         */
+        int[] positionInPath = new int[n];
+
+        /*
+         * Stores the nodes visited in the current traversal.
+         *
+         * We use an int[] instead of ArrayList<Integer> to avoid:
+         *
+         *     - Integer boxing.
+         *     - Additional ArrayList object overhead.
+         *
+         * A traversal cannot visit more than n nodes.
+         */
+        int[] path = new int[n];
+
+        /*
+         * -1 means no cycle has been found so far.
+         */
+        int longestCycle = -1;
+
+        /*
+         * Try every node as a starting point.
+         *
+         * However, we only start a traversal from an unvisited node.
+         *
+         * This is the optimization that prevents repeated traversal
+         * of already processed paths.
+         */
+        for (int startNode = 0; startNode < n; startNode++) {
+
+            /*
+             * Already processed:
+             *
+             * No need to start another traversal from this node.
+             *
+             * Its outgoing path has already been completely explored.
+             */
+            if (state[startNode] != 0) {
+                continue;
+            }
+
+            /*
+             * pathSize:
+             *
+             * Number of nodes currently stored in the path array.
+             *
+             * path[0] is the first node visited in this traversal.
+             * path[1] is the second node.
+             * And so on.
+             */
+            int pathSize = 0;
+
+            /*
+             * Start following outgoing edges.
+             */
+            int currentNode = startNode;
+
+            /*
+             * Continue while:
+             *
+             * 1. We have not reached -1.
+             * 2. The current node has never been visited before.
+             *
+             * If state[currentNode] is:
+             *
+             *     1 => A cycle may have been found in this traversal.
+             *
+             *     2 => We reached a previously completed traversal.
+             */
+            while (currentNode != -1 && state[currentNode] == 0) {
+
+                /*
+                 * Mark the node as currently visiting.
+                 */
+                state[currentNode] = 1;
+
+                /*
+                 * Record the position of this node in the current path.
+                 *
+                 * Example:
+                 *
+                 *     path = [0, 3, 2, 4]
+                 *
+                 *     positionInPath[0] = 0
+                 *     positionInPath[3] = 1
+                 *     positionInPath[2] = 2
+                 *     positionInPath[4] = 3
+                 */
+                positionInPath[currentNode] = pathSize;
+
+                /*
+                 * Add the node to the current path.
+                 */
+                path[pathSize] = currentNode;
+
+                pathSize++;
+
+                /*
+                 * Follow the unique outgoing edge.
+                 *
+                 * If edges[currentNode] == -1, the next iteration stops.
+                 */
+                currentNode = edges[currentNode];
+            }
+
+            /*
+             * We have stopped traversing.
+             *
+             * There are three possibilities:
+             *
+             * 1. currentNode == -1
+             *
+             *    We reached the end of a path.
+             *    No cycle found.
+             *
+             * 2. state[currentNode] == 2
+             *
+             *    We reached a previously processed node.
+             *    No new cycle found.
+             *
+             * 3. state[currentNode] == 1
+             *
+             *    We encountered a node in the current path.
+             *    A cycle has been found.
+             */
+
+            if (currentNode != -1 && state[currentNode] == 1) {
+
+                /*
+                 * The cycle starts at currentNode.
+                 *
+                 * Its position in the current path is:
+                 *
+                 *     positionInPath[currentNode]
+                 *
+                 * The total number of nodes in the path is:
+                 *
+                 *     pathSize
+                 *
+                 * Therefore:
+                 *
+                 *     cycleLength =
+                 *         pathSize - positionInPath[currentNode]
+                 *
+                 *
+                 * Example:
+                 *
+                 *     edges = [3, 3, 4, 2, 3]
+                 *
+                 *     Traversal:
+                 *
+                 *         0 -> 3 -> 2 -> 4 -> 3
+                 *
+                 *     Current path:
+                 *
+                 *         Index:  0  1  2  3
+                 *         Node:   0  3  2  4
+                 *
+                 *     currentNode = 3
+                 *
+                 *     positionInPath[3] = 1
+                 *     pathSize = 4
+                 *
+                 *     cycleLength = 4 - 1 = 3
+                 *
+                 *     Cycle:
+                 *
+                 *         3 -> 2 -> 4 -> 3
+                 *
+                 *     Notice that node 0 is not counted.
+                 */
+                int cycleLength = pathSize - positionInPath[currentNode];
+
+                /*
+                 * We want the longest cycle across the entire graph.
+                 */
+                longestCycle = Math.max(longestCycle, cycleLength);
+            }
+
+            /*
+             * IMPORTANT: MARK THE ENTIRE CURRENT PATH AS COMPLETED.
+             *
+             * We must do this regardless of whether we found a cycle.
+             *
+             * Why?
+             *
+             * Consider:
+             *
+             *     0 -> 3 -> 2 -> 4 -> 3
+             *
+             * After processing the traversal starting from node 0,
+             * nodes 0, 3, 2, and 4 have been completely explored.
+             *
+             * If we later start from node 1:
+             *
+             *     1 -> 3
+             *
+             * Node 3 must be recognized as a completed node, not a node
+             * in the current traversal.
+             *
+             * This prevents counting the same cycle again.
+             *
+             * Every node stored in path[] belongs to this traversal.
+             */
+            for (int i = 0; i < pathSize; i++) {
+
+                int node = path[i];
+
+                state[node] = 2;
+            }
+        }
+
+        return longestCycle;
+    }
+
+
+    /*
+     * ======================================================================
+     * APPROACH 2: KAHN'S ALGORITHM - INDEGREE PRUNING
+     * ======================================================================
+     *
+     * Time Complexity:  O(n)
+     * Space Complexity: O(n)
+     *
+     * This is an alternative optimal solution.
+     *
+     * Instead of detecting cycles while traversing paths, we first remove
+     * all nodes that cannot belong to a cycle.
+     *
+     * After removing all indegree-zero nodes, the remaining nodes are
+     * exactly the nodes belonging to cycles in this graph.
+     */
+    public int longestCycleUsingKahnsAlgorithm(int[] edges) {
+
+        int n = edges.length;
+
+        /*
+         * Step 1:
+         * Calculate the indegree of every node.
+         *
+         * indegree[v] = Number of nodes having an outgoing edge to v.
+         */
+        int[] indegree = new int[n];
+
+        for (int node = 0; node < n; node++) {
+
+            int nextNode = edges[node];
+
+            /*
+             * -1 means there is no outgoing edge.
+             */
+            if (nextNode != -1) {
+
+                indegree[nextNode]++;
+            }
+        }
+
+        /*
+         * Step 2:
+         * Add every node having indegree 0 to the queue.
+         *
+         * Such a node cannot be part of a directed cycle because a node
+         * in a cycle must have an incoming edge from its previous cycle node.
+         */
+        Queue<Integer> queue = new ArrayDeque<>();
+
+        for (int node = 0; node < n; node++) {
+
+            if (indegree[node] == 0) {
+
+                queue.offer(node);
+            }
+        }
+
+        /*
+         * Step 3:
+         * Repeatedly remove indegree-zero nodes.
+         *
+         * Removing a node also removes its outgoing edge.
+         *
+         * Therefore, we decrement the indegree of its outgoing neighbor.
+         */
+        while (!queue.isEmpty()) {
+
+            int currentNode = queue.poll();
+
+            int nextNode = edges[currentNode];
+
+            /*
+             * This node has no outgoing edge.
+             * Nothing needs to be updated.
+             */
+            if (nextNode == -1) {
+                continue;
+            }
+
+            /*
+             * Remove the edge:
+             *
+             *     currentNode -> nextNode
+             *
+             * This reduces the indegree of nextNode by one.
+             */
+            indegree[nextNode]--;
+
+            /*
+             * If nextNode now has indegree 0, it can also be removed.
+             */
+            if (indegree[nextNode] == 0) {
+
+                queue.offer(nextNode);
+            }
+        }
+
+        /*
+         * Step 4:
+         * All nodes remaining with positive indegree belong to cycles.
+         *
+         * We now traverse these cycle nodes to calculate cycle lengths.
+         */
+        boolean[] visited = new boolean[n];
+
+        int longestCycle = -1;
+
+        for (int startNode = 0; startNode < n; startNode++) {
+
+            /*
+             * indegree == 0:
+             * This node was removed by Kahn's algorithm.
+             *
+             * visited == true:
+             * This cycle has already been counted.
+             *
+             * Therefore, we only process remaining unvisited nodes.
+             */
+            if (indegree[startNode] == 0 || visited[startNode]) {
+                continue;
+            }
+
+            int cycleLength = 0;
+
+            int currentNode = startNode;
+
+            /*
+             * Traverse the cycle.
+             *
+             * The remaining nodes form cycles, so we eventually encounter
+             * a node that has already been visited.
+             */
+            while (currentNode != -1 && !visited[currentNode]) {
+
+                visited[currentNode] = true;
+
+                cycleLength++;
+
+                currentNode = edges[currentNode];
+            }
+
+            /*
+             * This traversal has counted one complete cycle.
+             */
+            longestCycle = Math.max(longestCycle, cycleLength);
+        }
+
+        return longestCycle;
+    }
+
+
+    /*
+     * ======================================================================
+     * APPROACH 3: BRUTE FORCE - INDEPENDENT TRAVERSAL FROM EVERY NODE
+     * ======================================================================
+     *
+     * Time Complexity:  O(n^2)
+     * Space Complexity: O(n)
+     *
+     * Useful for understanding the basic cycle-length calculation.
+     *
+     * Do not use this approach for the given constraints.
+     */
+    public int longestCycleBruteForce(int[] edges) {
+
+        int n = edges.length;
+
+        int longestCycle = -1;
+
+        /*
+         * Start a new independent traversal from every node.
+         */
+        for (int startNode = 0; startNode < n; startNode++) {
+
+            /*
+             * Stores the first step at which each node was visited
+             * in this particular traversal.
+             *
+             * We create a new map for every starting node.
+             */
+            Map<Integer, Integer> firstSeenStep = new HashMap<>();
+
+            int currentNode = startNode;
+
+            int currentStep = 0;
+
+            /*
+             * Continue until:
+             *
+             * 1. We reach -1, or
+             * 2. We encounter a node already seen in this traversal.
+             */
+            while (currentNode != -1 && !firstSeenStep.containsKey(currentNode)) {
+
+                /*
+                 * Store when we first encountered this node.
+                 */
+                firstSeenStep.put(currentNode, currentStep);
+
+                currentStep++;
+
+                /*
+                 * Follow the outgoing edge.
+                 */
+                currentNode = edges[currentNode];
+            }
+
+            /*
+             * If currentNode == -1:
+             *
+             *     The path terminated without a cycle.
+             *
+             * Otherwise:
+             *
+             *     We found a node that was already visited in this traversal.
+             */
+            if (currentNode != -1) {
+
+                /*
+                 * Calculate the number of nodes between the first occurrence
+                 * and the repeated occurrence.
+                 */
+                int cycleStartStep = firstSeenStep.get(currentNode);
+
+                int cycleLength = currentStep - cycleStartStep;
+
+                longestCycle = Math.max(longestCycle, cycleLength);
+            }
+        }
+
+        return longestCycle;
+    }
+
+
+    /*
+     * ======================================================================
+     * APPROACH 4: RECURSIVE DFS WITH THREE STATES
+     * ======================================================================
+     *
+     * Time Complexity:  O(n)
+     * Space Complexity: O(n)
+     *
+     * This is included to demonstrate recursive directed-graph cycle
+     * detection.
+     *
+     * WARNING:
+     *
+     * The maximum recursion depth can be 100,000.
+     * Java may throw StackOverflowError.
+     *
+     * Prefer longestCycle(), the iterative DFS implementation, for
+     * the actual problem constraints.
+     */
+
+    private int[] recursiveState;
+
+    private int[] recursionDepth;
+
+    private int recursiveLongestCycle;
+
+
+    public int longestCycleUsingRecursiveDfs(int[] edges) {
+
+        int n = edges.length;
+
+        /*
+         * 0 = UNVISITED
+         * 1 = VISITING
+         * 2 = COMPLETED
+         */
+        recursiveState = new int[n];
+
+        /*
+         * Stores the depth of each node in the current DFS path.
+         *
+         * Only meaningful for nodes whose state is 1.
+         */
+        recursionDepth = new int[n];
+
+        recursiveLongestCycle = -1;
+
+        /*
+         * Visit every unvisited node.
+         */
+        for (int node = 0; node < n; node++) {
+
+            if (recursiveState[node] == 0) {
+
+                dfs(node, 0, edges);
+            }
+        }
+
+        return recursiveLongestCycle;
+    }
+
+
+    private void dfs(int currentNode, int currentDepth, int[] edges) {
+
+        /*
+         * Mark this node as currently visiting.
+         */
+        recursiveState[currentNode] = 1;
+
+        /*
+         * Record its depth in the current recursion path.
+         */
+        recursionDepth[currentNode] = currentDepth;
+
+        int nextNode = edges[currentNode];
+
+        /*
+         * No outgoing edge:
+         *
+         * This path terminates here.
+         */
+        if (nextNode != -1) {
+
+            if (recursiveState[nextNode] == 0) {
+
+                /*
+                 * Case 1:
+                 *
+                 * The next node is unvisited.
+                 *
+                 * Continue DFS.
+                 */
+                dfs(nextNode, currentDepth + 1, edges);
+
+            } else if (recursiveState[nextNode] == 1) {
+
+                /*
+                 * Case 2:
+                 *
+                 * The next node is currently being visited.
+                 *
+                 * Therefore, it belongs to the current recursion path.
+                 *
+                 * We found a cycle.
+                 *
+                 * Example:
+                 *
+                 *     0 -> 3 -> 2 -> 4 -> 3
+                 *
+                 *     recursionDepth[3] = 1
+                 *     currentDepth at node 4 = 3
+                 *
+                 *     cycleLength = 3 - 1 + 1 = 3
+                 */
+                int cycleLength =
+                        currentDepth - recursionDepth[nextNode] + 1;
+
+                recursiveLongestCycle =
+                        Math.max(recursiveLongestCycle, cycleLength);
+            }
+
+            /*
+             * Case 3:
+             *
+             * If recursiveState[nextNode] == 2:
+             *
+             * The next node was already completely processed.
+             *
+             * It does not indicate a new cycle in the current DFS path.
+             */
+        }
+
+        /*
+         * This node has finished processing.
+         *
+         * Mark it as completed.
+         */
+        recursiveState[currentNode] = 2;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

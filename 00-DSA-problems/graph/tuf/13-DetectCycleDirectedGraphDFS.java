@@ -39,6 +39,45 @@ class DetectCycleDirectedGraphDFS {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class DetectCycleDirectedGraphDFS2 {
 
     public boolean hasCycle(int V, List<List<Integer>> adj) {
