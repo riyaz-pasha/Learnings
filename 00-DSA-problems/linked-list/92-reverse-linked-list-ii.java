@@ -362,6 +362,49 @@ class ReverseBetweenTest {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class Solution2 {
 
     public ListNode reverseBetween(ListNode head, int left, int right) {
@@ -444,3 +487,1161 @@ class Solution2 {
  *
  * This pattern is commonly used in both full list reversal and segment-based reversal (e.g., reverse in groups of K).
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*
+ * LeetCode 92: Reverse Linked List II
+ *
+ * Given the head of a singly linked list and two positions left and right,
+ * reverse the nodes from position left to position right (1-indexed).
+ *
+ * IMPORTANT:
+ * - Reverse only the specified portion.
+ * - Do not modify node values.
+ * - Only modify next pointers.
+ * - Positions are inclusive.
+ *
+ * Example 1:
+ *
+ * Input:  head = [1,2,3,4,5], left = 2, right = 4
+ * Output: [1,4,3,2,5]
+ *
+ * Example 2:
+ *
+ * Input:  head = [5], left = 1, right = 1
+ * Output: [5]
+ *
+ * Example 3:
+ *
+ * Input:  head = [1,2,3], left = 1, right = 3
+ * Output: [3,2,1]
+ *
+ * Constraints:
+ * 1 <= n <= 500
+ * 1 <= left <= right <= n
+ *
+ * Node Definition:
+ *
+ * public class ListNode {
+ *     int val;
+ *     ListNode next;
+ *     ListNode() {}
+ *     ListNode(int val) { this.val = val; }
+ *     ListNode(int val, ListNode next) {
+ *         this.val = val;
+ *         this.next = next;
+ *     }
+ * }
+ */
+
+public class ReverseLinkedListII {
+
+    /*
+     * ============================================================
+     * APPROACH 1: ITERATIVE - DUMMY NODE + THREE-POINTER REVERSAL
+     * ============================================================
+     *
+     * OPTIMAL SOLUTION
+     *
+     * Idea:
+     *
+     * 1. Reach the node immediately before position left.
+     * 2. Reverse exactly (right - left + 1) nodes.
+     * 3. Reconnect the reversed portion with the remaining list.
+     *
+     * POINTERS:
+     *
+     * dummy:
+     *    Dummy node before the original head.
+     *
+     * beforeLeft:
+     *    Node immediately before the reversal range.
+     *
+     * sublistTail:
+     *    Original node at position left.
+     *    After reversal, it becomes the tail of the reversed range.
+     *
+     * prev:
+     *    Previous node during reversal.
+     *
+     * current:
+     *    Current node being reversed.
+     *
+     * nextNode:
+     *    Saves the next node before changing current.next.
+     *
+     * WHY USE A DUMMY NODE?
+     *
+     * Consider:
+     *
+     * Input: 1 -> 2 -> 3 -> 4 -> 5
+     * left = 1, right = 3
+     *
+     * The original head itself must change.
+     *
+     * Without a dummy node, we need a separate condition
+     * to handle reversal starting at position 1.
+     *
+     * With a dummy:
+     *
+     * dummy -> 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * beforeLeft = dummy
+     *
+     * We can use exactly the same pointer operations
+     * regardless of whether left is 1 or greater.
+     *
+     *
+     * DETAILED DRY RUN:
+     *
+     * Input:
+     *
+     * 1 -> 2 -> 3 -> 4 -> 5
+     * left = 2, right = 4
+     *
+     * STEP 1: Create dummy.
+     *
+     * dummy -> 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * STEP 2: Reach beforeLeft.
+     *
+     * beforeLeft = node 1
+     *
+     * sublistTail = node 2
+     *
+     * STEP 3: Reverse the specified range.
+     *
+     * Number of nodes:
+     * right - left + 1 = 4 - 2 + 1 = 3
+     *
+     * Initially:
+     *
+     * prev = null
+     * current = 2
+     *
+     * Iteration 1:
+     *
+     * nextNode = 3
+     * 2.next = null
+     *
+     * prev = 2
+     * current = 3
+     *
+     * Iteration 2:
+     *
+     * nextNode = 4
+     * 3.next = 2
+     *
+     * prev = 3
+     * current = 4
+     *
+     * Iteration 3:
+     *
+     * nextNode = 5
+     * 4.next = 3
+     *
+     * prev = 4
+     * current = 5
+     *
+     * Reversed portion:
+     *
+     * 4 -> 3 -> 2
+     *
+     * prev points to node 4 (new head).
+     * sublistTail points to node 2 (new tail).
+     * current points to node 5 (remaining list).
+     *
+     * STEP 4: Reconnect.
+     *
+     * beforeLeft.next = prev
+     *
+     * 1.next = 4
+     *
+     * sublistTail.next = current
+     *
+     * 2.next = 5
+     *
+     * Final:
+     *
+     * 1 -> 4 -> 3 -> 2 -> 5
+     *
+     *
+     * WHY SAVE sublistTail BEFORE REVERSAL?
+     *
+     * The original first node of the range becomes its last node.
+     *
+     * Example:
+     *
+     * Before:
+     * 2 -> 3 -> 4
+     *
+     * After:
+     * 4 -> 3 -> 2
+     *
+     * Therefore, the original node at position left
+     * is exactly the node we need to connect to the
+     * remaining list.
+     *
+     *
+     * WHY SAVE nextNode?
+     *
+     * When reversing:
+     *
+     * current.next = prev
+     *
+     * we overwrite the original next pointer.
+     *
+     * Without saving it first, we lose access to the
+     * remaining unprocessed nodes.
+     *
+     *
+     * TIME COMPLEXITY: O(n)
+     *
+     * Let:
+     * n = Total number of nodes.
+     * k = right - left + 1 = Number of nodes to reverse.
+     *
+     * 1. Reaching beforeLeft:
+     *    - Traverse left - 1 nodes.
+     *    - O(left).
+     *
+     * 2. Reversing the sublist:
+     *    - Reverse exactly k nodes.
+     *    - O(k).
+     *
+     * 3. Reconnecting:
+     *    - Two pointer assignments.
+     *    - O(1).
+     *
+     * Total:
+     *
+     * O(left) + O(right - left + 1) + O(1)
+     * = O(right + 1)
+     * = O(n).
+     *
+     * More precisely, the algorithm visits only the prefix
+     * and the reversal range, not necessarily the entire list.
+     *
+     *
+     * SPACE COMPLEXITY: O(1)
+     *
+     * - Uses a constant number of node references.
+     * - No additional linked list nodes except one dummy node.
+     * - No arrays, collections, or recursion.
+     * - All modifications happen in-place.
+     *
+     * Auxiliary space is O(1).
+     */
+    public ListNode reverseBetween(ListNode head, int left, int right) {
+
+        // No reversal is needed for a single node or single position.
+        if (head == null || left == right) {
+            return head;
+        }
+
+        // Dummy node handles reversal starting at position 1.
+        ListNode dummy = new ListNode(-1);
+        dummy.next = head;
+
+        // STEP 1: Reach the node immediately before position left.
+        ListNode beforeLeft = dummy;
+
+        for (int i = 1; i < left; i++) {
+            beforeLeft = beforeLeft.next;
+        }
+
+        // STEP 2: Save the original first node of the sublist.
+        // After reversal, this node becomes the sublist tail.
+        ListNode sublistTail = beforeLeft.next;
+
+        // STEP 3: Reverse exactly (right - left + 1) nodes.
+        ListNode prev = null;
+        ListNode current = sublistTail;
+
+        int count = right - left + 1;
+
+        for (int i = 0; i < count; i++) {
+
+            // Save the next node before changing the pointer.
+            ListNode nextNode = current.next;
+
+            // Reverse current node's connection.
+            current.next = prev;
+
+            // Move pointers forward.
+            prev = current;
+            current = nextNode;
+        }
+
+        // STEP 4: Reconnect the reversed sublist.
+        //
+        // prev = New head of reversed sublist.
+        // current = First node after the reversed sublist.
+        // sublistTail = Original head, now the reversed sublist tail.
+
+        beforeLeft.next = prev;
+        sublistTail.next = current;
+
+        return dummy.next;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 2: ITERATIVE - HEAD INSERTION TECHNIQUE
+     * ============================================================
+     *
+     * Idea:
+     *
+     * Instead of reversing the sublist using prev/current/nextNode,
+     * repeatedly take the node immediately after sublistTail
+     * and move it to the beginning of the sublist.
+     *
+     * This technique is also called:
+     *
+     * Head Insertion / Front Insertion.
+     *
+     *
+     * POINTERS:
+     *
+     * dummy:
+     *    Dummy node before the original head.
+     *
+     * beforeLeft:
+     *    Node immediately before the reversal range.
+     *
+     * sublistTail:
+     *    Original first node of the reversal range.
+     *    It remains the tail throughout the operation.
+     *
+     * current:
+     *    Node immediately after sublistTail.
+     *
+     *
+     * EXAMPLE:
+     *
+     * Input:
+     * 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * left = 2, right = 4
+     *
+     * Initially:
+     *
+     * dummy -> 1 -> 2 -> 3 -> 4 -> 5
+     *               ^
+     *           sublistTail
+     *
+     * beforeLeft = 1
+     *
+     * ITERATION 1:
+     *
+     * Move node 3 before node 2.
+     *
+     * Before:
+     * 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * After:
+     * 1 -> 3 -> 2 -> 4 -> 5
+     *
+     * ITERATION 2:
+     *
+     * Move node 4 before node 3.
+     *
+     * Before:
+     * 1 -> 3 -> 2 -> 4 -> 5
+     *
+     * After:
+     * 1 -> 4 -> 3 -> 2 -> 5
+     *
+     * Final:
+     * 1 -> 4 -> 3 -> 2 -> 5
+     *
+     *
+     * WHY ARE THERE (right - left) ITERATIONS?
+     *
+     * The first node of the sublist is already in its correct
+     * initial position.
+     *
+     * We need to move each of the remaining nodes in front of it.
+     *
+     * Number of remaining nodes:
+     *
+     * (right - left + 1) - 1
+     * = right - left
+     *
+     * Therefore:
+     *
+     * Number of head-insertion operations = right - left.
+     *
+     *
+     * THREE POINTER ASSIGNMENTS:
+     *
+     * current = sublistTail.next;
+     *
+     * 1. Remove current from its original position:
+     *
+     * sublistTail.next = current.next;
+     *
+     * 2. Insert current after beforeLeft:
+     *
+     * current.next = beforeLeft.next;
+     *
+     * 3. Update the beginning of the sublist:
+     *
+     * beforeLeft.next = current;
+     *
+     *
+     * TIME COMPLEXITY: O(n)
+     *
+     * 1. Reach beforeLeft:
+     *    - Traverse left - 1 nodes.
+     *    - O(left).
+     *
+     * 2. Head insertion:
+     *    - Perform right - left iterations.
+     *    - Each iteration takes O(1).
+     *    - O(right - left).
+     *
+     * Total:
+     * O(left + right - left) = O(right) = O(n).
+     *
+     *
+     * SPACE COMPLEXITY: O(1)
+     *
+     * - Only a constant number of node references.
+     * - No additional collections or recursion.
+     * - Existing nodes are rearranged in-place.
+     */
+    public ListNode reverseBetweenHeadInsertion(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        ListNode dummy = new ListNode(-1);
+        dummy.next = head;
+
+        // STEP 1: Reach the node immediately before left.
+        ListNode beforeLeft = dummy;
+
+        for (int i = 1; i < left; i++) {
+            beforeLeft = beforeLeft.next;
+        }
+
+        // Original first node of the sublist.
+        // It remains the tail throughout reversal.
+        ListNode sublistTail = beforeLeft.next;
+
+        // STEP 2: Repeatedly move the next node to the front.
+        for (int i = 0; i < right - left; i++) {
+
+            // Node to be moved to the front.
+            ListNode current = sublistTail.next;
+
+            // Remove current from its original position.
+            sublistTail.next = current.next;
+
+            // Insert current immediately after beforeLeft.
+            current.next = beforeLeft.next;
+
+            // Update the beginning of the sublist.
+            beforeLeft.next = current;
+        }
+
+        return dummy.next;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 3: ITERATIVE - DUMMY NODE + REVERSE USING
+     *              PREV INITIALIZED TO THE REMAINING LIST
+     * ============================================================
+     *
+     * Idea:
+     *
+     * This is a variation of Approach 1.
+     *
+     * Instead of initializing:
+     *
+     * prev = null
+     *
+     * initialize:
+     *
+     * prev = node immediately after position right.
+     *
+     * This automatically connects the reversed sublist's
+     * new tail to the remaining list.
+     *
+     * Steps:
+     *
+     * 1. Find beforeLeft.
+     * 2. Find the node after right.
+     * 3. Initialize prev to that node.
+     * 4. Reverse the specified number of nodes.
+     * 5. Connect beforeLeft.next to the new sublist head.
+     *
+     *
+     * EXAMPLE:
+     *
+     * Input:
+     * 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * left = 2, right = 4
+     *
+     * afterRight = 5
+     *
+     * Initialize:
+     *
+     * prev = 5
+     * current = 2
+     *
+     * Iteration 1:
+     * 2.next = 5
+     *
+     * Iteration 2:
+     * 3.next = 2
+     *
+     * Iteration 3:
+     * 4.next = 3
+     *
+     * Result:
+     *
+     * 4 -> 3 -> 2 -> 5
+     *
+     * Finally:
+     * 1.next = 4
+     *
+     * Output:
+     * 1 -> 4 -> 3 -> 2 -> 5
+     *
+     *
+     * ADVANTAGE:
+     *
+     * No separate assignment is needed to connect the
+     * reversed sublist tail to the remaining list.
+     *
+     * The connection is established during reversal.
+     *
+     *
+     * TIME COMPLEXITY: O(n)
+     *
+     * - Finding beforeLeft: O(left).
+     * - Finding afterRight: O(right - left + 1).
+     * - Reversing the range: O(right - left + 1).
+     * - Reconnecting: O(1).
+     *
+     * Total: O(n).
+     *
+     *
+     * SPACE COMPLEXITY: O(1)
+     *
+     * - Constant number of pointers.
+     * - No additional data structures.
+     */
+    public ListNode reverseBetweenWithRemainingPointer(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        ListNode dummy = new ListNode(-1);
+        dummy.next = head;
+
+        // Find the node immediately before left.
+        ListNode beforeLeft = dummy;
+
+        for (int i = 1; i < left; i++) {
+            beforeLeft = beforeLeft.next;
+        }
+
+        ListNode sublistTail = beforeLeft.next;
+
+        // Find the first node after right.
+        ListNode afterRight = sublistTail;
+
+        for (int i = left; i <= right; i++) {
+            afterRight = afterRight.next;
+        }
+
+        // Initialize prev to the remaining list.
+        // This automatically connects the new tail.
+        ListNode prev = afterRight;
+        ListNode current = sublistTail;
+
+        // Reverse exactly the specified number of nodes.
+        for (int i = 0; i < right - left + 1; i++) {
+
+            ListNode nextNode = current.next;
+
+            current.next = prev;
+
+            prev = current;
+            current = nextNode;
+        }
+
+        // Connect the previous part to the reversed sublist.
+        beforeLeft.next = prev;
+
+        return dummy.next;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 4: RECURSIVE - REVERSE FIRST N NODES
+     * ============================================================
+     *
+     * Idea:
+     *
+     * Build this problem on top of the classic recursive
+     * linked-list reversal problem.
+     *
+     * We need two recursive operations:
+     *
+     * 1. reverseN(head, n):
+     *    Reverse the first n nodes.
+     *
+     * 2. reverseBetweenRecursive(head, left, right):
+     *    Skip left - 1 nodes and then reverse the next
+     *    right - left + 1 nodes.
+     *
+     *
+     * CORE CONCEPT: SUCCESSOR
+     *
+     * When reversing the first n nodes, we must remember
+     * the node immediately after the reversed portion.
+     *
+     * Example:
+     *
+     * 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * Reverse first 3 nodes:
+     *
+     * 3 -> 2 -> 1 -> 4 -> 5
+     *
+     * Node 4 is called successor.
+     *
+     * We must connect the original head (node 1),
+     * which becomes the new tail, to successor.
+     *
+     *
+     * RECURSION:
+     *
+     * reverseN(head, n):
+     *
+     * Base case:
+     * If n == 1:
+     *     successor = head.next
+     *     return head
+     *
+     * Recursive case:
+     *     newHead = reverseN(head.next, n - 1)
+     *
+     *     head.next.next = head
+     *     head.next = successor
+     *
+     *     return newHead
+     *
+     *
+     * TIME COMPLEXITY: O(n)
+     *
+     * - The recursion skips left - 1 nodes.
+     * - Then it reverses right - left + 1 nodes.
+     * - Total recursive work is proportional to right.
+     *
+     *
+     * SPACE COMPLEXITY: O(right)
+     *
+     * - Recursive calls are made for the skipped prefix
+     *   and the reversed portion.
+     * - Maximum recursion depth is proportional to right.
+     * - Each recursive frame uses O(1) local space.
+     *
+     * WARNING:
+     * This approach is elegant for learning recursion,
+     * but iterative solutions avoid stack overhead.
+     */
+    private ListNode successor;
+
+    public ListNode reverseBetweenRecursive(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        // If left == 1, reverse the first right nodes.
+        if (left == 1) {
+            successor = null;
+            return reverseN(head, right);
+        }
+
+        // Otherwise, move forward until position left.
+        // The recursive call will reverse the required sublist.
+        head.next = reverseBetweenRecursive(
+                head.next,
+                left - 1,
+                right - 1
+        );
+
+        return head;
+    }
+
+    /*
+     * Reverse the first n nodes recursively.
+     *
+     * successor stores the node immediately after the reversed range.
+     *
+     * Time: O(n)
+     * Space: O(n) recursive stack.
+     */
+    private ListNode reverseN(ListNode head, int n) {
+
+        // Base case: only one node remains in the range.
+        if (n == 1) {
+
+            // Save the first node after the reversal range.
+            successor = head.next;
+
+            return head;
+        }
+
+        // Reverse the remaining n - 1 nodes.
+        ListNode newHead = reverseN(head.next, n - 1);
+
+        // Reverse the connection between current and next node.
+        head.next.next = head;
+
+        // Connect the new tail to the successor.
+        head.next = successor;
+
+        return newHead;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 5: RECURSIVE - RECURSIVE SINGLE-STEP REVERSAL
+     * ============================================================
+     *
+     * Idea:
+     *
+     * Recursively move to position left.
+     *
+     * Once at left, reverse the next (right - left + 1) nodes
+     * using recursive pointer reversal.
+     *
+     * This is another formulation of recursive sublist reversal.
+     *
+     * Time Complexity: O(n)
+     * - Traverses up to position right.
+     * - Each node participates in constant work.
+     *
+     * Space Complexity: O(n)
+     * - Recursive call stack can reach depth O(right).
+     */
+    public ListNode reverseBetweenRecursiveStep(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        return reverseRange(head, left, right, null);
+    }
+
+    private ListNode reverseRange(
+            ListNode current,
+            int left,
+            int right,
+            ListNode previous) {
+
+        if (current == null) {
+            return null;
+        }
+
+        // We have reached the node immediately before left.
+        if (left == 1) {
+            return reverseFirstNRecursive(current, right);
+        }
+
+        // Recursively move toward the reversal starting position.
+        current.next = reverseRange(
+                current.next,
+                left - 1,
+                right - 1,
+                current
+        );
+
+        return current;
+    }
+
+    /*
+     * Recursive reversal of the first n nodes.
+     *
+     * This helper uses a successor reference to reconnect
+     * the remainder of the linked list.
+     */
+    private ListNode reverseFirstNRecursive(ListNode head, int n) {
+
+        if (n == 1) {
+
+            successor = head.next;
+
+            return head;
+        }
+
+        ListNode newHead = reverseFirstNRecursive(head.next, n - 1);
+
+        head.next.next = head;
+        head.next = successor;
+
+        return newHead;
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 6: ARRAYLIST OF NODE REFERENCES
+     * ============================================================
+     *
+     * Idea:
+     *
+     * Store all existing node references in an ArrayList.
+     *
+     * Reverse the references between indexes:
+     *
+     * left - 1 and right - 1.
+     *
+     * Then reconnect all nodes in the resulting order.
+     *
+     * IMPORTANT:
+     * Store references to existing nodes, not node values.
+     *
+     * This ensures that only node connections are modified.
+     *
+     *
+     * EXAMPLE:
+     *
+     * Original:
+     * 1 -> 2 -> 3 -> 4 -> 5
+     *
+     * ArrayList:
+     * [1, 2, 3, 4, 5]
+     *
+     * left = 2, right = 4
+     *
+     * Reverse indexes 1 through 3:
+     *
+     * [1, 4, 3, 2, 5]
+     *
+     * Reconnect:
+     *
+     * 1 -> 4 -> 3 -> 2 -> 5
+     *
+     *
+     * TIME COMPLEXITY: O(n)
+     *
+     * 1. Store references: O(n).
+     * 2. Reverse selected range: O(right - left + 1).
+     * 3. Reconnect all nodes: O(n).
+     *
+     * Total: O(n).
+     *
+     *
+     * SPACE COMPLEXITY: O(n)
+     *
+     * - ArrayList stores n node references.
+     * - Original nodes are reused.
+     * - No replacement linked-list nodes are created.
+     *
+     * This does not satisfy the O(1) auxiliary-space follow-up.
+     */
+    public ListNode reverseBetweenUsingArrayList(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        java.util.List<ListNode> nodes = new java.util.ArrayList<>();
+
+        // Store references to all existing nodes.
+        ListNode current = head;
+
+        while (current != null) {
+            nodes.add(current);
+            current = current.next;
+        }
+
+        // Convert 1-indexed positions to 0-indexed indexes.
+        int leftIndex = left - 1;
+        int rightIndex = right - 1;
+
+        // Reverse references inside the selected range.
+        while (leftIndex < rightIndex) {
+
+            ListNode temp = nodes.get(leftIndex);
+
+            nodes.set(leftIndex, nodes.get(rightIndex));
+            nodes.set(rightIndex, temp);
+
+            leftIndex++;
+            rightIndex--;
+        }
+
+        // Reconnect all original nodes in their new order.
+        for (int i = 0; i < nodes.size() - 1; i++) {
+            nodes.get(i).next = nodes.get(i + 1);
+        }
+
+        // Terminate the final node to avoid stale links.
+        nodes.get(nodes.size() - 1).next = null;
+
+        return nodes.get(0);
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH 7: ARRAY OF NODE REFERENCES
+     * ============================================================
+     *
+     * Same algorithm as Approach 6, but uses an array instead
+     * of an ArrayList.
+     *
+     * Time Complexity: O(n)
+     * - Count nodes: O(n).
+     * - Populate array: O(n).
+     * - Reverse selected range: O(right - left + 1).
+     * - Reconnect: O(n).
+     *
+     * Space Complexity: O(n)
+     * - Array stores n node references.
+     */
+    public ListNode reverseBetweenUsingArray(
+            ListNode head, int left, int right) {
+
+        if (head == null || left == right) {
+            return head;
+        }
+
+        // STEP 1: Count nodes.
+        int size = 0;
+
+        ListNode current = head;
+
+        while (current != null) {
+            size++;
+            current = current.next;
+        }
+
+        // STEP 2: Store node references.
+        ListNode[] nodes = new ListNode[size];
+
+        current = head;
+
+        for (int i = 0; i < size; i++) {
+            nodes[i] = current;
+            current = current.next;
+        }
+
+        // STEP 3: Reverse selected references.
+        int leftIndex = left - 1;
+        int rightIndex = right - 1;
+
+        while (leftIndex < rightIndex) {
+
+            ListNode temp = nodes[leftIndex];
+
+            nodes[leftIndex] = nodes[rightIndex];
+            nodes[rightIndex] = temp;
+
+            leftIndex++;
+            rightIndex--;
+        }
+
+        // STEP 4: Reconnect nodes.
+        for (int i = 0; i < size - 1; i++) {
+            nodes[i].next = nodes[i + 1];
+        }
+
+        // Prevent stale connections.
+        nodes[size - 1].next = null;
+
+        return nodes[0];
+    }
+
+
+    /*
+     * ============================================================
+     * APPROACH COMPARISON
+     * ============================================================
+     *
+     * Let:
+     * n = Total number of nodes.
+     * k = right - left + 1.
+     *
+     * +--------------------------------------+----------+----------+
+     * | Approach                             | Time     | Space    |
+     * +--------------------------------------+----------+----------+
+     * | Dummy + Three-Pointer Reversal       | O(n)     | O(1)     |
+     * | Head Insertion                       | O(n)     | O(1)     |
+     * | Reverse with Remaining Pointer       | O(n)     | O(1)     |
+     * | Recursive reverseN                   | O(n)     | O(n)     |
+     * | Recursive single-step reversal       | O(n)     | O(n)     |
+     * | ArrayList of Node References          | O(n)     | O(n)     |
+     * | Array of Node References              | O(n)     | O(n)     |
+     * +--------------------------------------+----------+----------+
+     *
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Master these two approaches:
+     *
+     * 1. APPROACH 1: Dummy + Three-Pointer Reversal.
+     *
+     *    This follows the standard linked-list reversal pattern.
+     *    It is easy to generalize to other sublist reversal problems.
+     *
+     * 2. APPROACH 2: Head Insertion.
+     *
+     *    This is a particularly useful pointer manipulation technique.
+     *    It reverses a sublist without explicitly running a
+     *    conventional prev/current/next reversal loop.
+     *
+     *
+     * IMPORTANT CONNECTION TO OTHER PROBLEMS:
+     *
+     * 1. Reverse Linked List:
+     *    Reverse the entire list.
+     *
+     * 2. Reverse Linked List II:
+     *    Reverse a specified range.
+     *
+     * 3. Reverse Nodes in k-Group:
+     *    Reverse consecutive groups of fixed size k.
+     *
+     * 4. Swap Nodes in Pairs:
+     *    Reverse groups of exactly two nodes.
+     *
+     * 5. Reorder List:
+     *    Find middle + reverse second half + merge.
+     *
+     * These problems share the same core pointer manipulation skills.
+     *
+     *
+     * EDGE CASES:
+     *
+     * 1. Single node:
+     *    [5], left = 1, right = 1
+     *    -> [5]
+     *
+     * 2. left == right:
+     *    [1,2,3], left = 2, right = 2
+     *    -> [1,2,3]
+     *
+     * 3. Reverse entire list:
+     *    [1,2,3,4], left = 1, right = 4
+     *    -> [4,3,2,1]
+     *
+     * 4. Reverse from head:
+     *    [1,2,3,4,5], left = 1, right = 3
+     *    -> [3,2,1,4,5]
+     *
+     * 5. Reverse until tail:
+     *    [1,2,3,4,5], left = 3, right = 5
+     *    -> [1,2,5,4,3]
+     *
+     * 6. Reverse middle portion:
+     *    [1,2,3,4,5], left = 2, right = 4
+     *    -> [1,4,3,2,5]
+     *
+     *
+     * COMMON INTERVIEW MISTAKES:
+     *
+     * 1. Forgetting that positions are 1-indexed.
+     *    Convert to 0-indexed only when using arrays.
+     *
+     * 2. Losing the remaining list.
+     *    Save nextNode before reversing current.next.
+     *
+     * 3. Forgetting to reconnect beforeLeft.next.
+     *    Otherwise, the original prefix will not point to
+     *    the new head of the reversed portion.
+     *
+     * 4. Forgetting to reconnect the sublist tail.
+     *    The original first node becomes the new tail.
+     *
+     * 5. Not using a dummy node.
+     *    Reversing from position 1 requires special handling
+     *    without a dummy node.
+     *
+     * 6. Using right - left instead of right - left + 1.
+     *    Both positions are inclusive.
+     *
+     *    Number of nodes:
+     *    right - left + 1.
+     */
+}
