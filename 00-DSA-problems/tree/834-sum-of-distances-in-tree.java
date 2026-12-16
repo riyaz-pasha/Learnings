@@ -89,6 +89,46 @@ class Solution {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Alternative implementation with more detailed comments
 class SolutionDetailed {
 

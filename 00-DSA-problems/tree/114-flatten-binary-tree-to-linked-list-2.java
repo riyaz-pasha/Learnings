@@ -638,6 +638,53 @@ class Main {
  */
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class FlattenBinaryTree {
     
     // Approach 1: Using Preorder Traversal List (Intuitive)

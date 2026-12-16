@@ -30,6 +30,23 @@ class PopulateNextRight {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class Solution {
 
     public Node connect(Node root) {
@@ -48,6 +65,24 @@ class Solution {
     }
 
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class PopulateNextRight2 {
 

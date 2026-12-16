@@ -134,6 +134,48 @@ class SerailizeDeserializeUsingPostOrder {
 
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Solution 2: Level-order Traversal (BFS) Approach
 class Codec2 {
 
@@ -199,6 +241,45 @@ class Codec2 {
     }
 
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // LeetCode Style Serialization using List representation
 class Codec {

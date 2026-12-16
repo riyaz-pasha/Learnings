@@ -432,6 +432,59 @@ class BinaryTreePreorderTraversalSolutions {
  *    - Gives prefix notation
  */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Example applications
 class PreorderApplications {
     
@@ -709,6 +762,53 @@ class Main {
  * - What's the difference from inorder? [When we process node]
  * - Can you do it with O(1) space? [Morris traversal]
  */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class BinaryTreePreorderTraversal {
 

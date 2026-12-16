@@ -600,6 +600,54 @@ class Main {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Approach 1: Level Order (BFS) - LeetCode Style
 class CodecBFS {
     // Encodes a tree to a single string.
@@ -657,6 +705,47 @@ class CodecBFS {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Approach 2: Preorder DFS (Recursive) - OPTIMAL
 class CodecDFS {
     private static final String NULL = "null";
@@ -700,6 +789,46 @@ class CodecDFS {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Approach 3: Preorder with Brackets
 class CodecBrackets {
     public String serialize(TreeNode root) {
@@ -741,6 +870,48 @@ class CodecBrackets {
         return node;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Approach 4: Using Pre-order and In-order
 class CodecPreIn {
@@ -819,6 +990,47 @@ class CodecPreIn {
         return root;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Approach 5: Postorder DFS
 class CodecPostorder {
