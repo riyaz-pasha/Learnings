@@ -230,6 +230,47 @@ public class MovingAverageStudy {
  * ============================================================================
  */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class MovingAverageCircularBuffer {
 
     private final int size;
