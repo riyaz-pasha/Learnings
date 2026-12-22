@@ -759,3 +759,1018 @@ class MeetingRoomsII {
         System.out.println(allPassed ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+
+/*
+ * LeetCode 253: Meeting Rooms II
+ *
+ * Given an array of meeting intervals, find the minimum number of conference
+ * rooms required to hold all meetings.
+ *
+ * Example:
+ * intervals = [[0,30],[5,10],[15,20]]
+ *
+ * Output: 2
+ *
+ * Explanation:
+ *
+ * Meeting [0,30]  -> Room 1
+ * Meeting [5,10]  -> Room 2
+ * Meeting [15,20] -> Room 2 (reuses the room after [5,10] ends)
+ *
+ * At most two meetings are happening simultaneously, so we need 2 rooms.
+ *
+ * Important:
+ * Meetings are treated as half-open intervals [start,end).
+ *
+ * This means a meeting ending at time 10 and another starting at time 10
+ * can use the same room.
+ *
+ * Therefore, a room becomes available when:
+ * previousMeeting.end() <= nextMeeting.start()
+ *
+ * Key observation:
+ * The minimum number of rooms required is equal to the maximum number
+ * of meetings happening simultaneously at any point in time.
+ *
+ * We use Java records for immutable meeting representations and
+ * Comparator.comparingInt() with method references for sorting and heaps.
+ */
+class Solution {
+
+    // Immutable representation of a meeting (Java 16+).
+    private record Meeting(int start, int end) {
+
+        // Convert LeetCode's int[] representation into a Meeting record.
+        private static Meeting from(int[] interval) {
+            return new Meeting(interval[0], interval[1]);
+        }
+    }
+
+    // Represents the time when a room becomes available.
+    private record RoomAvailability(int endTime) {}
+
+    // Represents a meeting boundary for Sweep Line processing.
+    // +1 = meeting starts.
+    // -1 = meeting ends.
+    private record Event(int time, int delta) {}
+
+    // Sort meetings by start time, then by end time.
+    private static final Comparator<Meeting> MEETING_START_ORDER =
+        Comparator.comparingInt(Meeting::start)
+                  .thenComparingInt(Meeting::end);
+
+    // Sort meetings by end time, then by start time.
+    private static final Comparator<Meeting> MEETING_END_ORDER =
+        Comparator.comparingInt(Meeting::end)
+                  .thenComparingInt(Meeting::start);
+
+    // Min Heap comparator: room with the earliest ending meeting comes first.
+    private static final Comparator<RoomAvailability> EARLIEST_ROOM_FIRST =
+        Comparator.comparingInt(RoomAvailability::endTime);
+
+    // Events are sorted by time.
+    // For the same timestamp, end events (-1) come before start events (+1).
+    // This allows a meeting ending at t to release its room for a meeting
+    // starting at t.
+    private static final Comparator<Event> EVENT_ORDER =
+        Comparator.comparingInt(Event::time)
+                  .thenComparingInt(Event::delta);
+
+    // Convert int[][] into a collection of Meeting records.
+    private static List<Meeting> toMeetings(int[][] intervals) {
+        List<Meeting> meetings = new ArrayList<>(intervals.length);
+
+        for (int[] interval : intervals) {
+            meetings.add(Meeting.from(interval));
+        }
+
+        return meetings;
+    }
+
+    // Returns meetings sorted by their starting time.
+    private static List<Meeting> getMeetingsSortedByStart(
+        int[][] intervals
+    ) {
+        List<Meeting> meetings = toMeetings(intervals);
+        meetings.sort(MEETING_START_ORDER);
+        return meetings;
+    }
+
+    // ================================================================
+    // APPROACH 1: SORTING + BRUTE FORCE ROOM ASSIGNMENT
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Sort all meetings by their starting time.
+     *
+     * Maintain a list containing the ending time of the latest meeting
+     * assigned to each room.
+     *
+     * For every new meeting:
+     *
+     * 1. Check all existing rooms.
+     * 2. If a room's end time <= current meeting's start time,
+     *    that room is available.
+     * 3. Reuse the first available room by updating its end time.
+     * 4. If no room is available, create a new room.
+     *
+     * Why does this work?
+     *
+     * We process meetings in increasing starting-time order.
+     * Therefore, when we process a meeting, all previously processed
+     * meetings have already been assigned to rooms.
+     *
+     * If any room has an ending time <= current.start(), the previous
+     * meeting in that room has finished, so we can reuse that room.
+     *
+     * We do not need to choose the room that becomes available earliest.
+     * Any available room works because all rooms are interchangeable.
+     *
+     * Example:
+     *
+     * Input: [[0,30],[5,10],[15,20]]
+     *
+     * After sorting:
+     * [[0,30],[5,10],[15,20]]
+     *
+     * Initially:
+     * roomEndTimes = []
+     *
+     * Process [0,30]:
+     * No room exists.
+     * Create Room 1.
+     * roomEndTimes = [30]
+     *
+     * Process [5,10]:
+     * Check Room 1:
+     * 30 <= 5? No.
+     * Create Room 2.
+     * roomEndTimes = [30,10]
+     *
+     * Process [15,20]:
+     * Check Room 1:
+     * 30 <= 15? No.
+     *
+     * Check Room 2:
+     * 10 <= 15? Yes.
+     *
+     * Reuse Room 2.
+     * roomEndTimes = [30,20]
+     *
+     * Result = 2 rooms.
+     *
+     * Another example:
+     *
+     * Input: [[1,5],[2,3],[3,4]]
+     *
+     * [1,5] -> Room 1.
+     * [2,3] -> Room 2.
+     * [3,4] -> Room 2 because 3 <= 3.
+     *
+     * Result = 2 rooms.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings and R = number of rooms created.
+     *
+     * 1. Converting intervals: O(N).
+     * 2. Sorting meetings: O(N log N).
+     * 3. Assigning rooms:
+     *    For every meeting, we may scan all R existing rooms.
+     *    O(N * R).
+     *
+     * In the worst case, all meetings overlap, so R = N.
+     * Therefore, room assignment takes O(N²).
+     *
+     * Overall: O(N log N + N²) = O(N²).
+     *
+     * Space Complexity:
+     * O(N) for the sorted meetings.
+     * O(R) for room ending times.
+     *
+     * Overall: O(N).
+     *
+     * When to use:
+     * - Good for understanding the basic room assignment process.
+     * - Useful as a starting point before introducing a Min Heap.
+     *
+     * Disadvantage:
+     * Repeatedly scanning all rooms is expensive.
+     * A Min Heap can find the earliest available room more efficiently.
+     */
+    public int minMeetingRoomsBruteForce(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        List<Meeting> meetings = getMeetingsSortedByStart(intervals);
+
+        // Store the ending time of the latest meeting assigned to each room.
+        List<Integer> roomEndTimes = new ArrayList<>();
+
+        for (Meeting currentMeeting : meetings) {
+            boolean roomFound = false;
+
+            // Search for any room whose previous meeting has finished.
+            for (int roomIndex = 0;
+                 roomIndex < roomEndTimes.size();
+                 roomIndex++) {
+
+                int previousMeetingEnd = roomEndTimes.get(roomIndex);
+
+                if (previousMeetingEnd <= currentMeeting.start()) {
+                    // This room is available.
+                    // Assign the current meeting and update its ending time.
+                    roomEndTimes.set(roomIndex, currentMeeting.end());
+
+                    roomFound = true;
+                    break;
+                }
+            }
+
+            if (!roomFound) {
+                // Every existing room is occupied.
+                // We must allocate a new room.
+                roomEndTimes.add(currentMeeting.end());
+            }
+        }
+
+        // Each entry represents one room.
+        return roomEndTimes.size();
+    }
+
+    // ================================================================
+    // APPROACH 2: SORTING + MIN HEAP
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This improves the brute-force room assignment approach.
+     *
+     * Instead of scanning all rooms to find an available one, maintain
+     * a Min Heap ordered by the ending time of each room's current meeting.
+     *
+     * The root of the Min Heap always represents the room that becomes
+     * available earliest.
+     *
+     * Why do we need the earliest ending room?
+     *
+     * Meetings are processed in increasing starting-time order.
+     *
+     * Suppose the current meeting starts at time 15.
+     *
+     * Existing room end times:
+     * [30, 10, 12, 20]
+     *
+     * The earliest ending room is Room 2 with end time 10.
+     *
+     * Since 10 <= 15, at least one room is available.
+     *
+     * Also, because 10 is the smallest ending time, every room with
+     * an ending time <= 10 is also available.
+     *
+     * However, we must remove ALL expired meetings, not just one.
+     *
+     * Why?
+     *
+     * Example:
+     * Meetings:
+     * [1,2], [1,3], [3,4]
+     *
+     * Before processing [3,4], heap = [2,3].
+     *
+     * Both rooms have become available at time 3:
+     * 2 <= 3
+     * 3 <= 3
+     *
+     * If we remove only one expired meeting, the other stale entry
+     * will incorrectly make us think a room is still occupied.
+     *
+     * Therefore, repeatedly remove expired meetings from the heap.
+     *
+     * Algorithm:
+     *
+     * 1. Sort meetings by start time.
+     * 2. Create a Min Heap containing room ending times.
+     * 3. For each meeting:
+     *
+     *    a. Remove every meeting whose end <= current.start().
+     *       Those rooms are now available.
+     *
+     *    b. Insert current.end() into the Min Heap.
+     *
+     *    c. Update the maximum heap size.
+     *
+     * 4. The maximum heap size encountered is the minimum number of rooms.
+     *
+     * Example:
+     *
+     * Input: [[0,30],[5,10],[15,20]]
+     *
+     * After sorting:
+     * [[0,30],[5,10],[15,20]]
+     *
+     * Initially:
+     * Min Heap = []
+     *
+     * Process [0,30]:
+     * Heap is empty.
+     * Insert 30.
+     * Heap = [30].
+     * Rooms required = 1.
+     *
+     * Process [5,10]:
+     * Smallest end = 30.
+     * 30 <= 5? No.
+     * Insert 10.
+     * Heap = [10,30].
+     * Rooms required = 2.
+     *
+     * Process [15,20]:
+     * Smallest end = 10.
+     * 10 <= 15? Yes. Remove it.
+     *
+     * Heap = [30].
+     *
+     * Smallest end = 30.
+     * 30 <= 15? No.
+     *
+     * Insert 20.
+     * Heap = [20,30].
+     * Rooms required = 2.
+     *
+     * Answer = 2.
+     *
+     * Why is the heap size the number of currently occupied rooms?
+     *
+     * Before inserting a meeting, we remove all meetings that have ended.
+     * Therefore, every remaining heap entry represents a meeting that
+     * is still occupying its room.
+     *
+     * Adding the current meeting increases the number of occupied rooms
+     * by exactly one.
+     *
+     * The maximum heap size is therefore the maximum number of
+     * simultaneous meetings.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Sorting:
+     *    O(N log N).
+     *
+     * 2. Heap insertion:
+     *    N meetings, each inserted once.
+     *    O(N log N).
+     *
+     * 3. Heap removal:
+     *    Every meeting is removed at most once.
+     *    O(N log N).
+     *
+     * Although the while loop is nested inside the for loop, it does
+     * NOT result in O(N²).
+     *
+     * Why?
+     * Every meeting enters the heap once and leaves the heap at most once.
+     * Across the entire algorithm, there are at most N insertions and N
+     * removals.
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for the sorted meeting collection.
+     * O(N) for the Min Heap in the worst case.
+     *
+     * Overall: O(N).
+     *
+     * When to use:
+     * - BEST GENERAL-PURPOSE APPROACH.
+     * - When you want to track actual room availability.
+     * - When the problem involves allocating reusable resources.
+     * - When you need to extend the solution to track room assignments.
+     *
+     * Advantage:
+     * Finding the earliest available room takes O(log N) instead of
+     * scanning every room.
+     */
+    public int minMeetingRoomsMinHeap(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        List<Meeting> meetings = getMeetingsSortedByStart(intervals);
+
+        // Min Heap stores the ending time of each currently occupied room.
+        // The room whose meeting ends earliest is always at the root.
+        PriorityQueue<RoomAvailability> minHeap =
+            new PriorityQueue<>(EARLIEST_ROOM_FIRST);
+
+        int maximumRoomsRequired = 0;
+
+        for (Meeting currentMeeting : meetings) {
+
+            // Release every room whose meeting has already finished.
+            // Because this is a Min Heap, all expired meetings are at its root.
+            while (!minHeap.isEmpty() &&
+                   minHeap.peek().endTime() <= currentMeeting.start()) {
+
+                minHeap.poll();
+            }
+
+            // Assign a room to the current meeting.
+            // Its room becomes available again at currentMeeting.end().
+            minHeap.offer(
+                new RoomAvailability(currentMeeting.end())
+            );
+
+            // The heap contains exactly the currently occupied rooms.
+            maximumRoomsRequired = Math.max(
+                maximumRoomsRequired,
+                minHeap.size()
+            );
+        }
+
+        return maximumRoomsRequired;
+    }
+
+    // ================================================================
+    // APPROACH 3: SORTING + TWO POINTERS (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * We do not actually need to maintain individual rooms.
+     *
+     * We only need to know the maximum number of meetings happening
+     * simultaneously.
+     *
+     * Instead of sorting complete intervals and maintaining a heap,
+     * separate all meeting start times and end times into two sorted lists.
+     *
+     * Maintain two pointers:
+     *
+     * startIndex -> next meeting start time.
+     * endIndex   -> earliest meeting end time not yet processed.
+     *
+     * Process meeting start times in sorted order.
+     *
+     * For every new meeting:
+     *
+     * 1. Check whether any previous meetings have already ended.
+     *
+     *    While:
+     *    meetingsByEnd[endIndex].end() <= currentMeeting.start()
+     *
+     *    Decrease the number of active meetings and advance endIndex.
+     *
+     * 2. The current meeting starts.
+     *    Increase the active meeting count.
+     *
+     * 3. Update the maximum number of active meetings.
+     *
+     * The maximum active count is the minimum number of rooms needed.
+     *
+     * Why does this work?
+     *
+     * We process starts in chronological order.
+     *
+     * At every start time, we first remove all meetings that have ended.
+     * The remaining meetings are exactly those still occupying rooms.
+     *
+     * Then we add the current meeting.
+     *
+     * Therefore, activeMeetings represents the number of simultaneously
+     * running meetings immediately after the current meeting starts.
+     *
+     * Example:
+     *
+     * Input: [[0,30],[5,10],[15,20]]
+     *
+     * Sorted starts:
+     * [0,5,15]
+     *
+     * Sorted ends:
+     * [10,20,30]
+     *
+     * Initially:
+     * activeMeetings = 0
+     * maximumRooms = 0
+     *
+     * ITERATION 1:
+     * Current start = 0
+     * Earliest end = 10
+     *
+     * 10 <= 0? No.
+     *
+     * No meetings end before this meeting starts.
+     * activeMeetings = 1.
+     * maximumRooms = 1.
+     *
+     * ITERATION 2:
+     * Current start = 5
+     * Earliest end = 10
+     *
+     * 10 <= 5? No.
+     *
+     * activeMeetings = 2.
+     * maximumRooms = 2.
+     *
+     * ITERATION 3:
+     * Current start = 15
+     * Earliest end = 10
+     *
+     * 10 <= 15? Yes.
+     * One meeting has ended.
+     *
+     * activeMeetings = 1.
+     * Advance endIndex.
+     *
+     * Next end = 20.
+     * 20 <= 15? No.
+     *
+     * Current meeting starts:
+     * activeMeetings = 2.
+     * maximumRooms = 2.
+     *
+     * Result = 2.
+     *
+     * IMPORTANT: Why use a WHILE loop to release meetings?
+     *
+     * Consider:
+     * [[1,2],[1,3],[1,4],[5,6]]
+     *
+     * At time 5, all three previously active meetings have ended.
+     *
+     * We must advance the end pointer three times, not just once.
+     *
+     * The while loop releases every completed meeting before counting
+     * the current meeting.
+     *
+     * WHY DON'T WE NEED A MIN HEAP?
+     *
+     * The end times are already stored in sorted order.
+     *
+     * The Min Heap approach dynamically finds the earliest ending meeting.
+     * Here, we sort all end times once and use a pointer to retrieve them.
+     *
+     * The end pointer always points to the earliest unprocessed end time.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Building the collections:
+     *    O(N).
+     *
+     * 2. Sorting by start:
+     *    O(N log N).
+     *
+     * 3. Sorting by end:
+     *    O(N log N).
+     *
+     * 4. Two-pointer traversal:
+     *    The start pointer advances N times.
+     *    The end pointer advances at most N times.
+     *    Total: O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for meetingsByStart.
+     * O(N) for meetingsByEnd.
+     *
+     * Overall: O(N).
+     *
+     * When to use:
+     * - BEST APPROACH when you only need the minimum room count.
+     * - When you want to avoid the additional Min Heap operations.
+     * - When you only need to calculate maximum simultaneous overlap.
+     *
+     * Advantage:
+     * Very simple after recognizing that the answer is maximum concurrency.
+     * Uses sorting and a linear two-pointer scan.
+     */
+    public int minMeetingRoomsTwoPointers(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        List<Meeting> meetings = toMeetings(intervals);
+
+        // Create two independently sorted collections.
+        // The original input is not modified.
+        List<Meeting> meetingsByStart = new ArrayList<>(meetings);
+        List<Meeting> meetingsByEnd = new ArrayList<>(meetings);
+
+        meetingsByStart.sort(MEETING_START_ORDER);
+        meetingsByEnd.sort(MEETING_END_ORDER);
+
+        int endIndex = 0;
+        int activeMeetings = 0;
+        int maximumRoomsRequired = 0;
+
+        // Process every meeting in increasing start-time order.
+        for (Meeting currentMeeting : meetingsByStart) {
+
+            // Release all meetings that have ended before or exactly
+            // when the current meeting starts.
+            while (endIndex < meetingsByEnd.size() &&
+                   meetingsByEnd.get(endIndex).end() <=
+                   currentMeeting.start()) {
+
+                activeMeetings--;
+                endIndex++;
+            }
+
+            // The current meeting starts, so it occupies one more room.
+            activeMeetings++;
+
+            // Track the maximum number of simultaneous meetings.
+            maximumRoomsRequired = Math.max(
+                maximumRoomsRequired,
+                activeMeetings
+            );
+        }
+
+        return maximumRoomsRequired;
+    }
+
+    // ================================================================
+    // APPROACH 4: SWEEP LINE + SORTED EVENTS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Think of every meeting as two events:
+     *
+     * Meeting [start,end):
+     *
+     * (start,+1) -> A meeting starts.
+     * (end,-1)   -> A meeting ends.
+     *
+     * Sort all events by timestamp.
+     *
+     * Maintain activeMeetings:
+     *
+     * When a meeting starts:
+     * activeMeetings++
+     *
+     * When a meeting ends:
+     * activeMeetings--
+     *
+     * The answer is the maximum value of activeMeetings at any point.
+     *
+     * This is the Sweep Line algorithm.
+     *
+     * Why does it work?
+     *
+     * Imagine a vertical line moving from left to right across the timeline.
+     *
+     * Every time the line crosses a meeting's starting point, one more
+     * meeting becomes active.
+     *
+     * Every time it crosses a meeting's ending point, one meeting
+     * becomes inactive.
+     *
+     * The maximum number of active meetings encountered is the minimum
+     * number of rooms required.
+     *
+     * IMPORTANT: EVENT ORDER WHEN TIMESTAMPS ARE EQUAL
+     *
+     * Since meetings are half-open intervals [start,end), a meeting
+     * ending at time t releases its room before a meeting starting at t.
+     *
+     * Therefore, for equal timestamps:
+     *
+     * End event (-1) must be processed before start event (+1).
+     *
+     * Our Comparator:
+     *
+     * Comparator.comparingInt(Event::time)
+     *           .thenComparingInt(Event::delta)
+     *
+     * Since -1 < +1, end events are processed first.
+     *
+     * Example:
+     * Meetings = [[1,5],[5,10]]
+     *
+     * Events:
+     * (1,+1)
+     * (5,-1)
+     * (5,+1)
+     * (10,-1)
+     *
+     * Process:
+     *
+     * Time 1: active = 1, maximum = 1.
+     * Time 5: active = 0.
+     * Time 5: active = 1, maximum = 1.
+     * Time 10: active = 0.
+     *
+     * Answer = 1.
+     *
+     * If we processed start before end at time 5, we would temporarily
+     * count two simultaneous meetings and incorrectly return 2.
+     *
+     * Example:
+     *
+     * Input: [[0,30],[5,10],[15,20]]
+     *
+     * Events after sorting:
+     *
+     * (0,+1)
+     * (5,+1)
+     * (10,-1)
+     * (15,+1)
+     * (20,-1)
+     * (30,-1)
+     *
+     * Process:
+     *
+     * Time 0: active = 1, maximum = 1.
+     * Time 5: active = 2, maximum = 2.
+     * Time 10: active = 1, maximum = 2.
+     * Time 15: active = 2, maximum = 2.
+     * Time 20: active = 1, maximum = 2.
+     * Time 30: active = 0, maximum = 2.
+     *
+     * Answer = 2.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Event generation:
+     *    Two events per meeting.
+     *    O(2N) = O(N).
+     *
+     * 2. Sorting:
+     *    Sort 2N events.
+     *    O(2N log(2N)) = O(N log N).
+     *
+     * 3. Processing:
+     *    Every event is processed once.
+     *    O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(2N) = O(N) for events.
+     *
+     * When to use:
+     * - When you want to understand the Sweep Line pattern.
+     * - When a problem involves events and active intervals.
+     * - When extending the problem to track resource utilization,
+     *   concurrent users, active sessions or overlapping reservations.
+     *
+     * Disadvantage:
+     * It creates two events per meeting and sorts all of them.
+     * For this problem, the two-pointer approach is simpler.
+     */
+    public int minMeetingRoomsSweepLine(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        List<Event> events = new ArrayList<>(intervals.length * 2);
+
+        // Generate start and end events for every meeting.
+        for (int[] interval : intervals) {
+            events.add(new Event(interval[0], 1));
+            events.add(new Event(interval[1], -1));
+        }
+
+        // Sort chronologically.
+        // At equal timestamps, process end events before start events.
+        events.sort(EVENT_ORDER);
+
+        int activeMeetings = 0;
+        int maximumRoomsRequired = 0;
+
+        for (Event event : events) {
+
+            // Update the number of currently active meetings.
+            activeMeetings += event.delta();
+
+            // The maximum active count is the number of rooms required.
+            maximumRoomsRequired = Math.max(
+                maximumRoomsRequired,
+                activeMeetings
+            );
+        }
+
+        return maximumRoomsRequired;
+    }
+
+    // ================================================================
+    // APPROACH 5: MATHEMATICAL / FREQUENCY COUNTING AFTER COORDINATE SORT
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This is essentially the Sweep Line approach without explicitly
+     * creating Event objects.
+     *
+     * We create two arrays:
+     * starts = all meeting start times.
+     * ends   = all meeting end times.
+     *
+     * Sort both arrays independently.
+     *
+     * Then use two pointers:
+     *
+     * If starts[startIndex] < ends[endIndex]:
+     *     A new meeting starts before the earliest active meeting ends.
+     *     We need one additional room.
+     *
+     * Otherwise:
+     *     The earliest meeting has ended.
+     *     A room can be reused.
+     *     Advance the end pointer.
+     *
+     * This is another way to implement the two-pointer solution.
+     *
+     * The record-based approach above is more expressive and avoids
+     * primitive-array sorting, so the previous approach is preferable
+     * given our preferred Java style.
+     *
+     * Included here as a useful alternative when working directly with
+     * primitive arrays.
+     *
+     * Time Complexity: O(N log N).
+     * Space Complexity: O(N).
+     *
+     * When to use:
+     * When primitive arrays are preferred and you want a compact
+     * implementation with no PriorityQueue or record allocations.
+     */
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * The two-pointer approach is recommended when we only need the
+     * minimum number of rooms.
+     *
+     * It directly calculates the maximum number of overlapping meetings.
+     * No heap or explicit room assignment is necessary.
+     */
+    public int minMeetingRooms(int[][] intervals) {
+        return minMeetingRoomsTwoPointers(intervals);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = number of meetings.
+     * R = maximum number of simultaneous meetings.
+     *
+     * +----------------------------+------------------+----------------+
+     * | Approach                   | Time             | Space          |
+     * +----------------------------+------------------+----------------+
+     * | Brute Force Room Assignment| O(N^2)           | O(N)           |
+     * | Sorting + Min Heap         | O(N log N)       | O(N)           |
+     * | Sorting + Two Pointers     | O(N log N)       | O(N)           |
+     * | Sweep Line                 | O(N log N)       | O(N)           |
+     * +----------------------------+------------------+----------------+
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BRUTE FORCE:
+     *    Use to understand how rooms can be reused.
+     *    Sort meetings and scan existing room end times.
+     *    Simple, but worst-case O(N^2).
+     *
+     * 2. MIN HEAP:
+     *    Best when you need to actually allocate rooms.
+     *    The heap always identifies the room becoming available earliest.
+     *    O(N log N) time.
+     *
+     * 3. TWO POINTERS:
+     *    BEST WHEN ONLY THE MINIMUM NUMBER OF ROOMS IS REQUIRED.
+     *    Separate and sort start/end times.
+     *    Count active meetings using two pointers.
+     *    O(N log N) time.
+     *
+     * 4. SWEEP LINE:
+     *    Best for understanding event-based interval processing.
+     *    Useful for more general concurrency and resource-utilization problems.
+     *    O(N log N) time.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with the basic greedy idea:
+     * "Sort meetings by start time and reuse a room when its previous
+     * meeting has ended."
+     *
+     * Then introduce a Min Heap:
+     * "Instead of checking all rooms, keep their ending times in a Min Heap
+     * so that I can efficiently retrieve the earliest available room."
+     *
+     * Finally, explain the two-pointer optimization:
+     * "Since I only need the maximum number of simultaneous meetings,
+     * I can sort start and end times separately and count active meetings."
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Meeting Rooms I:
+     *    Sorting + Check Adjacent Intervals.
+     *
+     * Meeting Rooms II:
+     *    Sorting + Min Heap / Two Pointers / Sweep Line.
+     *
+     * Employee Free Time:
+     *    K-Way Merge + Min Heap / Merge Intervals.
+     *
+     * Minimum Number of Arrows to Burst Balloons:
+     *    Sorting + Greedy Intervals.
+     *
+     * My Calendar III:
+     *    Sweep Line / Ordered Events.
+     *
+     * Car Pooling:
+     *    Difference Array / Sweep Line.
+     *
+     * Maximum Number of Events That Can Be Attended:
+     *    Sorting + Min Heap + Greedy.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * Minimum rooms required = maximum number of simultaneously active meetings.
+     *
+     * Whenever you see a problem asking for the minimum number of rooms,
+     * machines, resources or processors required to handle overlapping
+     * intervals, consider:
+     *
+     * 1. Sorting + Min Heap.
+     * 2. Sorting + Two Pointers.
+     * 3. Sweep Line + Events.
+     */
+}
+

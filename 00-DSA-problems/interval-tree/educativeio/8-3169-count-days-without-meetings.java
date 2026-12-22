@@ -842,3 +842,1027 @@ class CountDaysWithoutMeetings {
         return parts.toString();
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/*
+ * LeetCode 3169: Count Days Without Meetings
+ *
+ * Given:
+ * - days: Total number of days, numbered from 1 to days.
+ * - meetings: Meetings represented as [startDay,endDay].
+ *
+ * Return the number of days on which no meeting is scheduled.
+ *
+ * IMPORTANT:
+ * Meeting intervals are INCLUSIVE.
+ *
+ * [1,3] means meetings happen on days 1, 2 and 3.
+ * Therefore, the number of days covered by [1,3] is 3.
+ *
+ * Example 1:
+ * days = 10
+ * meetings = [[5,7],[1,3],[9,10]]
+ *
+ * Days with meetings:
+ * [1,2,3], [5,6,7], [9,10]
+ *
+ * Free days:
+ * Day 4 and Day 8.
+ *
+ * Output: 2
+ *
+ * Example 2:
+ * days = 5
+ * meetings = [[2,4],[1,3]]
+ *
+ * After merging:
+ * [1,4]
+ *
+ * Free day:
+ * Day 5.
+ *
+ * Output: 1
+ *
+ * Example 3:
+ * days = 5
+ * meetings = [[1,5]]
+ *
+ * Output: 0
+ *
+ * Important constraints:
+ * - days can be as large as 1 billion.
+ * - Number of meetings can be as large as 100,000.
+ *
+ * Therefore, creating an array of size days is not suitable for the
+ * general solution.
+ *
+ * We use Java records for immutable interval/event representations and
+ * Comparator.comparingInt() / Comparator.comparingLong() with method
+ * references for readable sorting.
+ */
+class Solution {
+
+    // Immutable representation of a meeting interval (Java 16+).
+    private record Meeting(int startDay, int endDay) {
+
+        // Convert LeetCode's int[] representation into a Meeting record.
+        private static Meeting from(int[] interval) {
+            return new Meeting(interval[0], interval[1]);
+        }
+    }
+
+    // Represents a meeting boundary for Sweep Line processing.
+    // +1 means a meeting starts.
+    // -1 means a meeting ends.
+    //
+    // Use long because endDay + 1 represents the day immediately after
+    // a meeting and using long avoids integer overflow in general.
+    private record Event(long day, int delta) {}
+
+    // Sort meetings by start ascending, then end descending.
+    // Sorting longer intervals first for equal starts is useful when
+    // merging and processing interval coverage.
+    private static final Comparator<Meeting> MEETING_ORDER =
+        Comparator.comparingInt(Meeting::startDay)
+                  .thenComparing(
+                      Comparator.comparingInt(Meeting::endDay).reversed()
+                  );
+
+    // Sort events chronologically.
+    private static final Comparator<Event> EVENT_ORDER =
+        Comparator.comparingLong(Event::day)
+                  .thenComparingInt(Event::delta);
+
+    // Convert int[][] into a collection of immutable Meeting records.
+    private static List<Meeting> toMeetingList(int[][] meetings) {
+        List<Meeting> result = new ArrayList<>(meetings.length);
+
+        for (int[] meeting : meetings) {
+            result.add(Meeting.from(meeting));
+        }
+
+        return result;
+    }
+
+    // Return an independent sorted collection.
+    // The caller's original int[][] is never modified.
+    private static List<Meeting> getSortedMeetings(int[][] meetings) {
+        List<Meeting> sortedMeetings = toMeetingList(meetings);
+        sortedMeetings.sort(MEETING_ORDER);
+        return sortedMeetings;
+    }
+
+    // ================================================================
+    // APPROACH 1: BRUTE FORCE (BOOLEAN ARRAY / DAY MARKING)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Directly represent every calendar day using a boolean array.
+     *
+     * isBusy[day] = true means at least one meeting is scheduled on that day.
+     * isBusy[day] = false means the day is free.
+     *
+     * Algorithm:
+     * 1. Create a boolean array of size days + 1.
+     * 2. For every meeting [startDay,endDay], mark all days in that
+     *    inclusive range as busy.
+     * 3. Count the days that are not marked.
+     *
+     * Example:
+     *
+     * days = 10
+     * meetings = [[5,7],[1,3],[9,10]]
+     *
+     * Initially:
+     * isBusy = [false,false,false,false,false,false,false,false,false,false,false]
+     *
+     * Mark [5,7]:
+     * Days 5,6,7 become busy.
+     *
+     * Mark [1,3]:
+     * Days 1,2,3 become busy.
+     *
+     * Mark [9,10]:
+     * Days 9,10 become busy.
+     *
+     * Days 4 and 8 remain false.
+     *
+     * Result = 2.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * D = number of calendar days.
+     * N = number of meetings.
+     * L = sum of the lengths of all meeting intervals.
+     *
+     * 1. Marking days:
+     *    Every meeting marks all days in its interval.
+     *    O(L).
+     *
+     *    In the worst case, every meeting can cover all D days.
+     *    Therefore, L can be O(N * D).
+     *
+     * 2. Counting free days:
+     *    Scan the boolean array once.
+     *    O(D).
+     *
+     * Overall: O(L + D), worst case O(N * D).
+     *
+     * Space Complexity:
+     * O(D) for the boolean array.
+     *
+     * When to use:
+     * - When the calendar range is very small.
+     * - When direct day-by-day marking is acceptable.
+     * - Useful for understanding the problem.
+     *
+     * Disadvantage:
+     * days can be as large as 1 billion.
+     * A boolean array of that size is impractical.
+     * Repeatedly marking overlapping meeting days also performs unnecessary work.
+     *
+     * This approach is NOT suitable for the actual problem constraints.
+     */
+    public int countDaysBruteForce(int days, int[][] meetings) {
+        // Index 0 is unused because days are numbered from 1.
+        boolean[] isBusy = new boolean[days + 1];
+
+        // Mark every day covered by each meeting.
+        for (int[] meeting : meetings) {
+            int startDay = meeting[0];
+            int endDay = meeting[1];
+
+            // Both endpoints are inclusive.
+            for (int day = startDay; day <= endDay; day++) {
+                isBusy[day] = true;
+            }
+        }
+
+        int freeDays = 0;
+
+        // Count all days that are not covered by any meeting.
+        for (int day = 1; day <= days; day++) {
+            if (!isBusy[day]) {
+                freeDays++;
+            }
+        }
+
+        return freeDays;
+    }
+
+    // ================================================================
+    // APPROACH 2: SORTING + MERGE INTERVALS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of checking every individual day, merge overlapping meeting
+     * intervals and calculate how many days are covered.
+     *
+     * Once all overlapping intervals are merged, we can calculate:
+     *
+     * freeDays = totalDays - totalBusyDays
+     *
+     * Since intervals are inclusive:
+     *
+     * Number of days in [startDay,endDay] = endDay - startDay + 1.
+     *
+     * Algorithm:
+     * 1. Convert meetings into records.
+     * 2. Sort by start ascending and end descending.
+     * 3. Maintain the current merged interval.
+     * 4. For every next meeting:
+     *
+     *    If next.startDay <= current.endDay:
+     *       The meetings overlap.
+     *       Extend current.endDay using Math.max().
+     *
+     *    Otherwise:
+     *       Finalize the current merged interval.
+     *       Add its length to totalBusyDays.
+     *       Start a new merged interval.
+     *
+     * 5. Add the final merged interval's length.
+     * 6. Return days - totalBusyDays.
+     *
+     * Example:
+     *
+     * days = 10
+     * meetings = [[5,7],[1,3],[2,4],[9,10]]
+     *
+     * After sorting:
+     * [[1,3],[2,4],[5,7],[9,10]]
+     *
+     * Initially:
+     * currentStart = 1
+     * currentEnd = 3
+     * totalBusyDays = 0
+     *
+     * ITERATION 1:
+     * next = [2,4]
+     *
+     * 2 <= 3, so the intervals overlap.
+     * currentEnd = max(3,4) = 4.
+     *
+     * Current merged interval = [1,4].
+     *
+     * ITERATION 2:
+     * next = [5,7]
+     *
+     * 5 > 4, so there is no overlap.
+     *
+     * Finalize [1,4].
+     * Busy days = 4 - 1 + 1 = 4.
+     *
+     * Start a new interval:
+     * currentStart = 5
+     * currentEnd = 7.
+     *
+     * ITERATION 3:
+     * next = [9,10]
+     *
+     * 9 > 7, so there is no overlap.
+     *
+     * Finalize [5,7].
+     * Busy days = 7 - 5 + 1 = 3.
+     *
+     * Start a new interval:
+     * currentStart = 9
+     * currentEnd = 10.
+     *
+     * After the loop:
+     * Finalize [9,10].
+     * Busy days = 10 - 9 + 1 = 2.
+     *
+     * Total busy days = 4 + 3 + 2 = 9.
+     *
+     * Free days = 10 - 9 = 1.
+     *
+     * Day 8 is free.
+     *
+     * IMPORTANT: WHY USE Math.max()?
+     *
+     * Consider:
+     * [[1,10],[2,3],[5,8]]
+     *
+     * After sorting:
+     * [[1,10],[2,3],[5,8]]
+     *
+     * Both later intervals are fully contained inside [1,10].
+     * We must preserve currentEnd = 10.
+     *
+     * Overwriting currentEnd with next.endDay would incorrectly shrink
+     * the merged interval.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Converting to records: O(N).
+     * 2. Sorting: O(N log N).
+     * 3. Merging: O(N), because every meeting is visited once.
+     * 4. Calculating busy days: O(N) in total.
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for the copied meeting records.
+     * Sorting and processing use additional implementation-dependent
+     * temporary space.
+     *
+     * Overall: O(N) auxiliary space.
+     *
+     * When to use:
+     * - When you want to reuse the classic Merge Intervals pattern.
+     * - When you need the merged busy intervals for additional processing.
+     * - When you want a straightforward solution that is easy to extend.
+     *
+     * Disadvantage:
+     * We only need the number of free days, not the actual merged intervals.
+     * Maintaining and finalizing merged intervals is more work than necessary.
+     */
+    public int countDaysMergeIntervals(int days, int[][] meetings) {
+        if (meetings.length == 0) {
+            return days;
+        }
+
+        List<Meeting> sortedMeetings = getSortedMeetings(meetings);
+
+        // Start with the first meeting as the current merged interval.
+        int currentStart = sortedMeetings.get(0).startDay();
+        int currentEnd = sortedMeetings.get(0).endDay();
+
+        long totalBusyDays = 0;
+
+        for (int index = 1; index < sortedMeetings.size(); index++) {
+            Meeting nextMeeting = sortedMeetings.get(index);
+
+            if (nextMeeting.startDay() <= currentEnd) {
+                // The next meeting overlaps the current merged interval.
+                // Extend the ending day without shrinking the interval.
+                currentEnd = Math.max(
+                    currentEnd,
+                    nextMeeting.endDay()
+                );
+            } else {
+                // No overlap.
+                // Finalize the current merged interval and count its days.
+                // Both start and end are inclusive, so add 1.
+                totalBusyDays += (long) currentEnd - currentStart + 1;
+
+                // Begin tracking the next separate busy interval.
+                currentStart = nextMeeting.startDay();
+                currentEnd = nextMeeting.endDay();
+            }
+        }
+
+        // Do not forget to count the final merged interval.
+        totalBusyDays += (long) currentEnd - currentStart + 1;
+
+        // Every calendar day is either busy or free.
+        return (int) (days - totalBusyDays);
+    }
+
+    // ================================================================
+    // APPROACH 3: SORTING + GREEDY GAP COUNTING (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * We do not actually need to construct merged intervals or calculate
+     * the total number of busy days.
+     *
+     * Instead, directly count the gaps between meetings.
+     *
+     * Sort meetings by start day.
+     *
+     * Maintain:
+     *
+     * nextFreeDay = the earliest day that has not yet been accounted for
+     *               by the processed meetings.
+     *
+     * Initially:
+     * nextFreeDay = 1.
+     *
+     * For each meeting [startDay,endDay]:
+     *
+     * Case 1:
+     * startDay > nextFreeDay
+     *
+     * There is a free gap:
+     * [nextFreeDay, startDay - 1]
+     *
+     * Number of free days:
+     * startDay - nextFreeDay.
+     *
+     * Add this gap to the answer.
+     *
+     * Case 2:
+     * startDay <= nextFreeDay
+     *
+     * The current meeting overlaps or is already covered by a previously
+     * processed meeting.
+     *
+     * There is no new free gap to count.
+     *
+     * After processing every meeting:
+     *
+     * Update:
+     * nextFreeDay = max(nextFreeDay, endDay + 1).
+     *
+     * Why endDay + 1?
+     *
+     * Meeting intervals are inclusive.
+     *
+     * If a meeting ends on day 5, day 5 is busy.
+     * The earliest day that could be free is day 6.
+     *
+     * Therefore:
+     * nextFreeDay = endDay + 1.
+     *
+     * After processing all meetings, count the remaining free days:
+     *
+     * days - nextFreeDay + 1.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * days = 10
+     * meetings = [[5,7],[1,3],[2,4],[9,10]]
+     *
+     * After sorting:
+     * [[1,3],[2,4],[5,7],[9,10]]
+     *
+     * Initially:
+     * nextFreeDay = 1
+     * freeDays = 0
+     *
+     * ITERATION 1:
+     * current = [1,3]
+     *
+     * Is startDay > nextFreeDay?
+     * 1 > 1? No.
+     *
+     * No free gap.
+     *
+     * Update:
+     * nextFreeDay = max(1,3+1) = 4.
+     *
+     * ITERATION 2:
+     * current = [2,4]
+     *
+     * Is startDay > nextFreeDay?
+     * 2 > 4? No.
+     *
+     * This meeting overlaps the already covered range.
+     * No free gap.
+     *
+     * Update:
+     * nextFreeDay = max(4,4+1) = 5.
+     *
+     * ITERATION 3:
+     * current = [5,7]
+     *
+     * Is startDay > nextFreeDay?
+     * 5 > 5? No.
+     *
+     * No free gap.
+     *
+     * Update:
+     * nextFreeDay = max(5,7+1) = 8.
+     *
+     * ITERATION 4:
+     * current = [9,10]
+     *
+     * Is startDay > nextFreeDay?
+     * 9 > 8? Yes.
+     *
+     * Free gap:
+     * [8,8].
+     *
+     * Number of free days:
+     * 9 - 8 = 1.
+     *
+     * freeDays = 1.
+     *
+     * Update:
+     * nextFreeDay = max(8,10+1) = 11.
+     *
+     * After processing all meetings:
+     * Remaining free days = max(0, 10 - 11 + 1) = 0.
+     *
+     * Final result = 1.
+     *
+     * Day 8 is the only free day.
+     *
+     * IMPORTANT: WHY USE Math.max()?
+     *
+     * Consider:
+     * [[1,10],[2,3],[5,8]]
+     *
+     * After sorting:
+     * [[1,10],[2,3],[5,8]]
+     *
+     * Process [1,10]:
+     * nextFreeDay = 11.
+     *
+     * Process [2,3]:
+     * startDay 2 < nextFreeDay 11.
+     * There is no gap.
+     * nextFreeDay = max(11,4) = 11.
+     *
+     * Process [5,8]:
+     * startDay 5 < nextFreeDay 11.
+     * There is no gap.
+     * nextFreeDay = max(11,9) = 11.
+     *
+     * The nextFreeDay must never move backwards.
+     *
+     * WHY IS THIS OPTIMAL?
+     *
+     * Sorting guarantees that meetings are processed by increasing start day.
+     *
+     * Therefore, after processing a meeting, all calendar days before
+     * nextFreeDay have already been accounted for as either busy or free.
+     *
+     * No future meeting can create a free day inside this processed range.
+     *
+     * We only need to inspect the gap before the next meeting and then
+     * move nextFreeDay beyond the current meeting.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Converting to records: O(N).
+     * 2. Sorting: O(N log N).
+     * 3. Gap counting:
+     *    Every meeting is visited once.
+     *    O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for the copied and sorted meeting records.
+     *
+     * Auxiliary space: O(N).
+     *
+     * When to use:
+     * - BEST APPROACH for this problem.
+     * - When only the number of free days is required.
+     * - When you want to avoid constructing merged intervals.
+     * - When calendar ranges are too large for day-by-day processing.
+     *
+     * Advantage:
+     * We directly count uncovered ranges without maintaining a merged
+     * interval collection or total busy-day count.
+     */
+    public int countDaysGreedy(int days, int[][] meetings) {
+        if (meetings.length == 0) {
+            return days;
+        }
+
+        // Sort meetings by start day.
+        List<Meeting> sortedMeetings = getSortedMeetings(meetings);
+
+        // Earliest day that has not yet been accounted for.
+        // Days are numbered from 1.
+        long nextFreeDay = 1;
+
+        long freeDays = 0;
+
+        for (Meeting meeting : sortedMeetings) {
+
+            // A gap exists if this meeting starts after nextFreeDay.
+            if (meeting.startDay() > nextFreeDay) {
+                // Free interval:
+                // [nextFreeDay, meeting.startDay() - 1]
+                //
+                // Number of days:
+                // meeting.startDay() - nextFreeDay
+                freeDays += meeting.startDay() - nextFreeDay;
+            }
+
+            // The meeting occupies every day through endDay.
+            // The next possible free day is endDay + 1.
+            //
+            // Math.max() handles overlapping or fully covered meetings.
+            // nextFreeDay must never move backwards.
+            nextFreeDay = Math.max(
+                nextFreeDay,
+                (long) meeting.endDay() + 1
+            );
+        }
+
+        // Count free days after the final meeting.
+        // If nextFreeDay > days, this correctly contributes zero.
+        freeDays += Math.max(
+            0L,
+            (long) days - nextFreeDay + 1
+        );
+
+        return (int) freeDays;
+    }
+
+    // ================================================================
+    // APPROACH 4: SWEEP LINE + SORTED EVENTS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Represent each meeting using two events.
+     *
+     * For an inclusive meeting [startDay,endDay]:
+     *
+     * Start event:
+     * (startDay,+1)
+     *
+     * End event:
+     * (endDay + 1,-1)
+     *
+     * Why endDay + 1 instead of endDay?
+     *
+     * Because meeting days are inclusive.
+     *
+     * For [2,4]:
+     * Days 2,3,4 are busy.
+     * Day 5 is the first day after the meeting.
+     *
+     * Therefore:
+     * (2,+1)
+     * (5,-1)
+     *
+     * Between consecutive event boundaries, the active meeting count
+     * remains unchanged.
+     *
+     * Maintain:
+     * activeMeetings = number of meetings currently covering the days.
+     *
+     * If activeMeetings == 0:
+     * Every day in the current segment is free.
+     *
+     * If activeMeetings > 0:
+     * At least one meeting is scheduled.
+     *
+     * Algorithm:
+     * 1. Generate a start event and an end+1 event for every meeting.
+     * 2. Sort all events by day.
+     * 3. Maintain activeMeetings and previousDay.
+     * 4. Before processing events at currentDay:
+     *    If activeMeetings == 0, add the gap from previousDay to currentDay-1.
+     * 5. Process all events at currentDay together.
+     * 6. Update previousDay.
+     * 7. After the final event, count any remaining free days.
+     *
+     * IMPORTANT:
+     *
+     * Process all events occurring on the same day as a group.
+     *
+     * Example:
+     * Meetings = [[1,3],[4,5]]
+     *
+     * Events:
+     * (1,+1)
+     * (4,-1)
+     * (4,+1)
+     * (6,-1)
+     *
+     * At day 4:
+     * One meeting stops contributing and another starts contributing.
+     * Combined delta = -1 + 1 = 0.
+     *
+     * There is no free day at day 4.
+     *
+     * Grouping events ensures correct handling of consecutive meetings.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * days = 10
+     * meetings = [[5,7],[1,3],[2,4],[9,10]]
+     *
+     * Events before sorting:
+     * (5,+1),(8,-1)
+     * (1,+1),(4,-1)
+     * (2,+1),(5,-1)
+     * (9,+1),(11,-1)
+     *
+     * Sorted events:
+     * (1,+1)
+     * (2,+1)
+     * (4,-1)
+     * (5,-1)
+     * (5,+1)
+     * (8,-1)
+     * (9,+1)
+     * (11,-1)
+     *
+     * Initially:
+     * activeMeetings = 0
+     * previousDay = 1
+     * freeDays = 0
+     *
+     * PROCESS DAY 1:
+     * Gap from previousDay 1 to currentDay 1 is zero.
+     * Apply +1.
+     * activeMeetings = 1.
+     *
+     * PROCESS DAY 2:
+     * activeMeetings = 1.
+     * Day 1 to day 1 is busy.
+     * Apply +1.
+     * activeMeetings = 2.
+     *
+     * PROCESS DAY 4:
+     * activeMeetings = 2.
+     * Days 2 and 3 are busy.
+     * Apply -1.
+     * activeMeetings = 1.
+     *
+     * PROCESS DAY 5:
+     * activeMeetings = 1.
+     * Day 4 is busy.
+     * Apply -1 and +1 together.
+     * activeMeetings = 1.
+     *
+     * PROCESS DAY 8:
+     * activeMeetings = 1.
+     * Days 5, 6 and 7 are busy.
+     * Apply -1.
+     * activeMeetings = 0.
+     *
+     * PROCESS DAY 9:
+     * activeMeetings = 0.
+     * Days 8 through 8 are free.
+     * Add 1.
+     * Apply +1.
+     * activeMeetings = 1.
+     *
+     * PROCESS DAY 11:
+     * activeMeetings = 1.
+     * Days 9 and 10 are busy.
+     * Apply -1.
+     * activeMeetings = 0.
+     *
+     * No remaining days exist after day 10.
+     *
+     * Result = 1.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of meetings.
+     *
+     * 1. Event generation:
+     *    Two events for each meeting.
+     *    O(2N) = O(N).
+     *
+     * 2. Sorting:
+     *    Sort 2N events.
+     *    O(2N log(2N)) = O(N log N).
+     *
+     * 3. Processing:
+     *    Every event is processed exactly once.
+     *    O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(2N) = O(N) for the events.
+     *
+     * When to use:
+     * - When you want to understand the Sweep Line pattern.
+     * - When you need to track how many intervals are active at a given time.
+     * - When extending the problem to count overlapping meetings,
+     *   maximum concurrent users or resource utilization.
+     *
+     * Disadvantage:
+     * It creates and sorts two events per meeting.
+     * For this problem, sorting meetings and directly counting gaps is simpler.
+     */
+    public int countDaysSweepLine(int days, int[][] meetings) {
+        List<Event> events = new ArrayList<>(meetings.length * 2);
+
+        // Generate the start and end+1 events.
+        for (int[] meeting : meetings) {
+            int startDay = meeting[0];
+            int endDay = meeting[1];
+
+            events.add(new Event(startDay, 1));
+            events.add(new Event((long) endDay + 1, -1));
+        }
+
+        // Sort events chronologically.
+        events.sort(EVENT_ORDER);
+
+        int activeMeetings = 0;
+
+        // The calendar starts on day 1.
+        long previousDay = 1;
+
+        long freeDays = 0;
+
+        int eventIndex = 0;
+
+        while (eventIndex < events.size()) {
+            long currentDay = events.get(eventIndex).day();
+
+            // Before applying events on currentDay, activeMeetings describes
+            // the entire segment [previousDay,currentDay-1].
+            //
+            // If no meeting is active, every day in this segment is free.
+            if (activeMeetings == 0) {
+                freeDays += currentDay - previousDay;
+            }
+
+            // Group all events occurring on the same day.
+            // This correctly handles one meeting ending when another begins.
+            int combinedDelta = 0;
+
+            while (eventIndex < events.size() &&
+                   events.get(eventIndex).day() == currentDay) {
+
+                combinedDelta += events.get(eventIndex).delta();
+                eventIndex++;
+            }
+
+            // Apply all starts and ends at this event boundary together.
+            activeMeetings += combinedDelta;
+
+            // The next segment starts at currentDay.
+            previousDay = currentDay;
+        }
+
+        // After all events, count any remaining free days until days.
+        if (activeMeetings == 0) {
+            freeDays += (long) days - previousDay + 1;
+        }
+
+        return (int) freeDays;
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * D = total number of calendar days.
+     * N = number of meetings.
+     *
+     * +----------------------------+-----------------------+----------------+
+     * | Approach                   | Time Complexity       | Space           |
+     * +----------------------------+-----------------------+----------------+
+     * | Boolean Array Marking      | O(D + L)              | O(D)            |
+     * | Sorting + Merge            | O(N log N)            | O(N)            |
+     * | Sorting + Gap Counting     | O(N log N)            | O(N)            |
+     * | Sweep Line + Events        | O(N log N)            | O(N)            |
+     * +----------------------------+-----------------------+----------------+
+     *
+     * L = sum of all meeting interval lengths.
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BOOLEAN ARRAY:
+     *    Only for small calendar ranges.
+     *    Not suitable when days can be as large as 1 billion.
+     *
+     * 2. SORTING + MERGE:
+     *    Good when you need the actual merged working intervals.
+     *    Reuses the classic Merge Intervals pattern.
+     *
+     * 3. SORTING + GAP COUNTING:
+     *    BEST APPROACH FOR THIS PROBLEM.
+     *    We only need the number of free days, so there is no need to
+     *    construct merged intervals.
+     *    Directly count gaps using nextFreeDay.
+     *
+     * 4. SWEEP LINE:
+     *    Useful when you need to track active intervals or maximum concurrency.
+     *    More general, but unnecessary for this particular problem.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with the brute-force idea of marking every busy day.
+     * Recognize that days can be extremely large.
+     *
+     * Derive the Merge Intervals approach:
+     * "Sort all meetings and merge overlapping intervals. Then subtract
+     * the total number of busy days from the total calendar days."
+     *
+     * Optimize further:
+     * "We do not actually need the merged intervals. We can directly
+     * maintain the next unprocessed day and count gaps between meetings."
+     *
+     * BEST COMPLEXITY:
+     * Time: O(N log N), dominated by sorting.
+     * Space: O(N) for the copied sorted intervals.
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Merge Intervals:
+     *    Sorting + Greedy + Maintain Maximum End.
+     *
+     * Remove Covered Intervals:
+     *    Sorting + Greedy + Maximum End.
+     *
+     * Count Days Without Meetings:
+     *    Sorting + Greedy + Count Gaps.
+     *
+     * Employee Free Time:
+     *    K-Way Merge + Min Heap.
+     *
+     * Meeting Rooms II:
+     *    Sorting + Min Heap / Two Pointers / Sweep Line.
+     *
+     * Minimum Number of Arrows to Burst Balloons:
+     *    Sorting + Greedy.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * When the problem asks for uncovered days or free time:
+     *
+     * 1. Sort intervals by start.
+     * 2. Maintain the earliest unprocessed coordinate.
+     * 3. Count the gap before the next interval.
+     * 4. Move the boundary beyond the current interval.
+     * 5. Count the remaining range after the final interval.
+     *
+     * Pay special attention to whether intervals are inclusive or
+     * half-open:
+     *
+     * Inclusive [start,end]:
+     *    Next unprocessed day = end + 1.
+     *    Interval length = end - start + 1.
+     *
+     * Half-open [start,end):
+     *    Next unprocessed coordinate = end.
+     *    Interval length = end - start.
+     */
+    public int countDays(int days, int[][] meetings) {
+        return countDaysGreedy(days, meetings);
+    }
+}
+
+
+
+
+
+
+
+

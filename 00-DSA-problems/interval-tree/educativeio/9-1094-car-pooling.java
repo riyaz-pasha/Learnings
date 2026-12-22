@@ -837,6 +837,67 @@ class CarPooling {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * Car Pooling Problem
  *
@@ -1103,3 +1164,1089 @@ class CarPoolingSolutions {
                 carPoolingMinHeap(trips, capacity));
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.TreeMap;
+
+/*
+ * LeetCode 1094: Car Pooling
+ *
+ * Given trips where trips[i] = [passengers, from, to], determine whether
+ * all trips can be completed without exceeding the vehicle's capacity.
+ *
+ * A trip [passengers, from, to] means:
+ * - Pick up passengers at location from.
+ * - Drop them off at location to.
+ *
+ * IMPORTANT: Trips represent half-open intervals [from,to).
+ *
+ * Passengers are present while travelling from -> to, but they are
+ * dropped off at location to.
+ *
+ * Therefore, passengers from a previous trip can be dropped off at
+ * location x before passengers for another trip are picked up at x.
+ *
+ * Example 1:
+ * trips = [[2,1,5],[3,3,7]]
+ * capacity = 4
+ *
+ * Location 1: Pick up 2. Current passengers = 2.
+ * Location 3: Pick up 3. Current passengers = 5.
+ * 5 > 4, so return false.
+ *
+ * Example 2:
+ * trips = [[2,1,5],[3,5,7]]
+ * capacity = 3
+ *
+ * Location 1: Pick up 2.
+ * Location 5: Drop off 2, then pick up 3.
+ * Maximum passengers = 3.
+ *
+ * Return true.
+ *
+ * Key observation:
+ * We need to determine whether the maximum number of simultaneously
+ * travelling passengers exceeds the vehicle capacity.
+ *
+ * Let:
+ * N = number of trips.
+ * U = maximum location coordinate (at most 1000).
+ */
+class Solution {
+
+    // Immutable representation of a trip using Java records (Java 16+).
+    private record Trip(int passengers, int startLocation, int endLocation) {
+
+        // Convert LeetCode's int[] representation into a Trip record.
+        static Trip from(int[] values) {
+            return new Trip(values[0], values[1], values[2]);
+        }
+    }
+
+    // Represents a passenger-count change at a particular location.
+    // Positive delta = passengers picked up.
+    // Negative delta = passengers dropped off.
+    private record PassengerEvent(int location, int passengerDelta) {}
+
+    // Sort trips by pickup location, then drop-off location.
+    private static final Comparator<Trip> TRIP_BY_START =
+        Comparator.comparingInt(Trip::startLocation)
+                  .thenComparingInt(Trip::endLocation);
+
+    // Min Heap comparator: trip ending earliest comes first.
+    private static final Comparator<Trip> TRIP_BY_END =
+        Comparator.comparingInt(Trip::endLocation)
+                  .thenComparingInt(Trip::startLocation);
+
+    // Sort events by location.
+    // For equal locations, negative deltas (drop-offs) come before
+    // positive deltas (pickups).
+    private static final Comparator<PassengerEvent> EVENT_ORDER =
+        Comparator.comparingInt(PassengerEvent::location)
+                  .thenComparingInt(PassengerEvent::passengerDelta);
+
+    private static final int MAX_LOCATION = 1000;
+
+    // Convert int[][] into a collection of immutable Trip records.
+    private static List<Trip> toTripList(int[][] trips) {
+        List<Trip> result = new ArrayList<>(trips.length);
+
+        for (int[] values : trips) {
+            result.add(Trip.from(values));
+        }
+
+        return result;
+    }
+
+    // ================================================================
+    // APPROACH 1: BRUTE FORCE (LOCATION-BY-LOCATION SCANNING)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Directly check how many passengers are travelling at every location.
+     *
+     * For every location:
+     * 1. Iterate through all trips.
+     * 2. Check whether the current trip covers that location.
+     * 3. If it does, add its passenger count.
+     * 4. If the total exceeds capacity, return false.
+     *
+     * A trip [from,to) covers location x when:
+     *
+     * from <= x AND x < to
+     *
+     * Why is the ending condition exclusive?
+     *
+     * Passengers are dropped off at location to.
+     * They are no longer inside the vehicle at that location.
+     *
+     * Example:
+     *
+     * trips = [[2,1,5],[3,3,7]]
+     * capacity = 4
+     *
+     * Check location 1:
+     * Trip [1,5) contributes 2.
+     * Current passengers = 2.
+     *
+     * Check location 2:
+     * Trip [1,5) contributes 2.
+     * Current passengers = 2.
+     *
+     * Check location 3:
+     * Trip [1,5) contributes 2.
+     * Trip [3,7) contributes 3.
+     * Current passengers = 5.
+     *
+     * 5 > 4, so return false.
+     *
+     * Important:
+     * Locations represent the segments between consecutive integer
+     * coordinates. Since all trip boundaries are integers, checking
+     * every integer location is sufficient.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of trips.
+     * U = maximum destination location.
+     *
+     * Outer loop checks U locations.
+     * Inner loop checks N trips for each location.
+     *
+     * Overall: O(N * U).
+     *
+     * With U <= 1000, this is manageable for the given constraints,
+     * but it performs repeated work.
+     *
+     * Space Complexity:
+     * O(N) for the converted Trip records.
+     *
+     * Auxiliary working space excluding the converted collection: O(1).
+     *
+     * When to use:
+     * - Useful for understanding the problem.
+     * - Suitable when the coordinate range is very small.
+     * - Good baseline before introducing Sweep Line.
+     *
+     * Disadvantage:
+     * We repeatedly inspect every trip at every location.
+     * Difference Array or Sweep Line processes only the actual
+     * pickup and drop-off events.
+     */
+    public boolean carPoolingBruteForce(int[][] trips, int capacity) {
+        List<Trip> tripList = toTripList(trips);
+
+        int maximumDestination = 0;
+
+        // Find the furthest destination to limit the location scan.
+        for (Trip trip : tripList) {
+            maximumDestination = Math.max(
+                maximumDestination,
+                trip.endLocation()
+            );
+        }
+
+        // Check passenger occupancy at every travelling segment.
+        for (int location = 0;
+             location < maximumDestination;
+             location++) {
+
+            int currentPassengers = 0;
+
+            for (Trip trip : tripList) {
+
+                // A trip contributes passengers only on [startLocation,endLocation).
+                if (trip.startLocation() <= location &&
+                    location < trip.endLocation()) {
+
+                    currentPassengers += trip.passengers();
+                }
+
+                // No need to check more trips once capacity is exceeded.
+                if (currentPassengers > capacity) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // ================================================================
+    // APPROACH 2: SORTING + MIN HEAP
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Sort trips by their pickup locations.
+     *
+     * Maintain:
+     * 1. A Min Heap of currently active trips.
+     * 2. currentPassengers = total passengers currently in the vehicle.
+     *
+     * The Min Heap is ordered by drop-off location.
+     *
+     * Why do we need a Min Heap?
+     *
+     * When a new trip starts, we need to determine which previous trips
+     * have already ended.
+     *
+     * The earliest-ending trip is always at the root of the Min Heap.
+     *
+     * We can efficiently remove completed trips instead of scanning
+     * every previously started trip.
+     *
+     * Algorithm:
+     *
+     * 1. Sort trips by startLocation.
+     * 2. Initialize a Min Heap ordered by endLocation.
+     * 3. For every trip:
+     *
+     *    A. Release completed trips:
+     *       While heap is not empty AND
+     *       heap.peek().endLocation <= currentTrip.startLocation:
+     *           Remove the trip.
+     *           Subtract its passenger count.
+     *
+     *    B. Pick up current passengers:
+     *       currentPassengers += currentTrip.passengers.
+     *
+     *    C. Check capacity:
+     *       If currentPassengers > capacity, return false.
+     *
+     *    D. Add current trip to the Min Heap.
+     *
+     * 4. If all trips are processed without exceeding capacity, return true.
+     *
+     * Why do we use <= instead of <?
+     *
+     * Trips are half-open intervals [from,to).
+     *
+     * Suppose:
+     * Trip A = [1,5), passengers = 2.
+     * Trip B = [5,8), passengers = 3.
+     *
+     * At location 5:
+     * - Passengers from Trip A are dropped off.
+     * - Passengers from Trip B are picked up.
+     *
+     * Therefore, Trip A must be removed before adding Trip B.
+     *
+     * Example:
+     *
+     * trips = [[2,1,5],[3,3,7]]
+     * capacity = 4
+     *
+     * After sorting:
+     * [[2,1,5],[3,3,7]]
+     *
+     * Initially:
+     * Min Heap = []
+     * currentPassengers = 0
+     *
+     * ITERATION 1:
+     * currentTrip = [2,1,5]
+     *
+     * No completed trips.
+     * Pick up 2 passengers.
+     * currentPassengers = 2.
+     *
+     * Insert [2,1,5] into the heap.
+     *
+     * ITERATION 2:
+     * currentTrip = [3,3,7]
+     *
+     * Earliest end = 5.
+     * 5 <= 3? No.
+     *
+     * No previous trip has ended.
+     * Pick up 3 passengers.
+     *
+     * currentPassengers = 2 + 3 = 5.
+     *
+     * 5 > 4, so return false.
+     *
+     * Example of room/passenger reuse:
+     *
+     * trips = [[2,1,5],[3,5,7]]
+     * capacity = 3
+     *
+     * Process [2,1,5]:
+     * currentPassengers = 2.
+     * Heap = [[2,1,5]]
+     *
+     * Process [3,5,7]:
+     * Heap's earliest end = 5.
+     * 5 <= 5, so remove the previous trip.
+     *
+     * currentPassengers = 2 - 2 = 0.
+     *
+     * Pick up 3:
+     * currentPassengers = 3.
+     *
+     * 3 <= capacity, so continue.
+     *
+     * Result = true.
+     *
+     * Time Complexity:
+     *
+     * 1. Converting trips: O(N).
+     * 2. Sorting by start: O(N log N).
+     * 3. Heap insertions:
+     *    Every trip is inserted once.
+     *    O(N log N).
+     * 4. Heap removals:
+     *    Every trip is removed at most once.
+     *    O(N log N).
+     *
+     * Although the removal loop is nested inside the outer loop,
+     * total heap removals cannot exceed N.
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for the sorted trips.
+     * O(N) for the Min Heap in the worst case.
+     *
+     * Overall: O(N).
+     *
+     * When to use:
+     * - When you want to simulate actual passenger pickup/drop-off behavior.
+     * - When trips are processed in chronological order.
+     * - When you need to know which trips are currently active.
+     * - Useful for problems involving reusable resources.
+     *
+     * Advantage:
+     * The heap efficiently identifies completed trips.
+     * This approach generalizes to many scheduling and resource-allocation
+     * problems.
+     */
+    public boolean carPoolingMinHeap(int[][] trips, int capacity) {
+        List<Trip> sortedTrips = toTripList(trips);
+
+        // Process pickups in increasing location order.
+        sortedTrips.sort(TRIP_BY_START);
+
+        // Min Heap stores currently active trips.
+        // The trip with the earliest drop-off is at the root.
+        PriorityQueue<Trip> activeTrips =
+            new PriorityQueue<>(TRIP_BY_END);
+
+        int currentPassengers = 0;
+
+        for (Trip currentTrip : sortedTrips) {
+
+            // First release all passengers whose trips have ended.
+            // Because this is a Min Heap, completed trips appear at the root.
+            while (!activeTrips.isEmpty() &&
+                   activeTrips.peek().endLocation() <=
+                   currentTrip.startLocation()) {
+
+                Trip completedTrip = activeTrips.poll();
+
+                // These passengers have left the vehicle.
+                currentPassengers -= completedTrip.passengers();
+            }
+
+            // Pick up passengers for the current trip.
+            currentPassengers += currentTrip.passengers();
+
+            // Capacity is violated if too many passengers are present.
+            if (currentPassengers > capacity) {
+                return false;
+            }
+
+            // Track the current trip until its drop-off location.
+            activeTrips.offer(currentTrip);
+        }
+
+        return true;
+    }
+
+    // ================================================================
+    // APPROACH 3: SWEEP LINE + SORTED EVENTS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of tracking individual trips, track changes in the
+     * number of passengers at every location.
+     *
+     * Every trip generates two events:
+     *
+     * [passengers,from,to]
+     *
+     * Pickup event:
+     * (from,+passengers)
+     *
+     * Drop-off event:
+     * (to,-passengers)
+     *
+     * After creating all events:
+     * 1. Sort events by location.
+     * 2. For equal locations, process drop-offs before pickups.
+     * 3. Maintain currentPassengers.
+     * 4. Return false whenever currentPassengers > capacity.
+     *
+     * Why is this a Sweep Line algorithm?
+     *
+     * Imagine a line moving from the first location to the last location.
+     *
+     * Every time we reach a pickup event:
+     * The number of passengers increases.
+     *
+     * Every time we reach a drop-off event:
+     * The number of passengers decreases.
+     *
+     * Between two consecutive event locations, the passenger count
+     * remains constant.
+     *
+     * Therefore, we only need to process locations where passenger
+     * counts actually change.
+     *
+     * IMPORTANT: EVENT ORDERING AT THE SAME LOCATION
+     *
+     * Suppose:
+     * Trip A = [1,5), passengers = 3.
+     * Trip B = [5,8), passengers = 4.
+     *
+     * At location 5:
+     * - Drop off 3 passengers.
+     * - Pick up 4 passengers.
+     *
+     * If we process pickup first, we might temporarily calculate
+     * 3 + 4 = 7 passengers.
+     *
+     * But the previous 3 passengers are being dropped off at location 5.
+     *
+     * Correct sequence:
+     * 3 - 3 = 0.
+     * 0 + 4 = 4.
+     *
+     * Our Comparator sorts by:
+     *
+     * Comparator.comparingInt(PassengerEvent::location)
+     *           .thenComparingInt(PassengerEvent::passengerDelta)
+     *
+     * Since negative deltas come before positive deltas, drop-offs
+     * are processed first.
+     *
+     * Example:
+     *
+     * trips = [[2,1,5],[3,3,7]]
+     * capacity = 4
+     *
+     * Events:
+     * (1,+2)
+     * (5,-2)
+     * (3,+3)
+     * (7,-3)
+     *
+     * After sorting:
+     * (1,+2)
+     * (3,+3)
+     * (5,-2)
+     * (7,-3)
+     *
+     * Process:
+     *
+     * Location 1:
+     * currentPassengers = 0 + 2 = 2.
+     *
+     * Location 3:
+     * currentPassengers = 2 + 3 = 5.
+     * 5 > 4, return false.
+     *
+     * Example where same-location events matter:
+     *
+     * trips = [[3,1,5],[4,5,8]]
+     * capacity = 4
+     *
+     * Events:
+     * (1,+3)
+     * (5,-3)
+     * (5,+4)
+     * (8,-4)
+     *
+     * At location 5:
+     * First process -3:
+     * currentPassengers = 0.
+     *
+     * Then process +4:
+     * currentPassengers = 4.
+     *
+     * Return true.
+     *
+     * Time Complexity:
+     *
+     * 1. Event creation:
+     *    Two events per trip.
+     *    O(2N) = O(N).
+     *
+     * 2. Sorting:
+     *    O(2N log(2N)) = O(N log N).
+     *
+     * 3. Processing:
+     *    Every event is processed exactly once.
+     *    O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(2N) = O(N) for the event collection.
+     *
+     * When to use:
+     * - When you want to understand the Sweep Line pattern.
+     * - When you need to process interval start/end events.
+     * - When extending the problem to track multiple concurrent resources.
+     *
+     * Advantage:
+     * A generic approach that works even when location coordinates are huge.
+     *
+     * Note:
+     * The event ordering handles simultaneous drop-offs and pickups correctly.
+     */
+    public boolean carPoolingSweepLine(int[][] trips, int capacity) {
+        List<PassengerEvent> events =
+            new ArrayList<>(trips.length * 2);
+
+        // Generate pickup and drop-off events.
+        for (int[] values : trips) {
+            Trip trip = Trip.from(values);
+
+            events.add(
+                new PassengerEvent(
+                    trip.startLocation(),
+                    trip.passengers()
+                )
+            );
+
+            events.add(
+                new PassengerEvent(
+                    trip.endLocation(),
+                    -trip.passengers()
+                )
+            );
+        }
+
+        // Sort by location, processing drop-offs before pickups
+        // when multiple events occur at the same location.
+        events.sort(EVENT_ORDER);
+
+        int currentPassengers = 0;
+
+        for (PassengerEvent event : events) {
+
+            // Apply the passenger-count change at this location.
+            currentPassengers += event.passengerDelta();
+
+            if (currentPassengers > capacity) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ================================================================
+    // APPROACH 4: TREE MAP + SWEEP LINE
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This uses the same Sweep Line idea as Approach 3.
+     *
+     * However, instead of creating and sorting a separate event list,
+     * use a TreeMap to automatically maintain events in sorted
+     * location order.
+     *
+     * TreeMap:
+     * Key   = location.
+     * Value = net passenger-count change at that location.
+     *
+     * For every trip [passengers,from,to]:
+     *
+     * passengerChanges[from] += passengers.
+     * passengerChanges[to]   -= passengers.
+     *
+     * If multiple events happen at the same location, TreeMap's merge()
+     * combines their changes.
+     *
+     * Example:
+     *
+     * trips = [[3,1,5],[4,5,8]]
+     *
+     * Events:
+     * Location 1: +3
+     * Location 5: -3 and +4
+     * Location 8: -4
+     *
+     * TreeMap:
+     * {
+     *     1 -> +3,
+     *     5 -> +1,
+     *     8 -> -4
+     * }
+     *
+     * Notice that location 5 contains a combined delta of:
+     * -3 + 4 = +1.
+     *
+     * Process the sorted entries:
+     *
+     * Location 1:
+     * currentPassengers = 3.
+     *
+     * Location 5:
+     * currentPassengers = 3 + 1 = 4.
+     *
+     * Location 8:
+     * currentPassengers = 4 - 4 = 0.
+     *
+     * No location exceeds capacity 4.
+     *
+     * Result = true.
+     *
+     * Why can we combine events at the same location?
+     *
+     * We only care about the passenger count on the travelling segment
+     * after that location.
+     *
+     * All passengers ending at location x leave before the next segment.
+     * All passengers starting at x enter for the next segment.
+     *
+     * Therefore, the combined net change gives the correct passenger
+     * count for the segment after x.
+     *
+     * Time Complexity:
+     *
+     * Let M be the number of distinct event locations.
+     *
+     * 1. Creating/updating events:
+     *    Each TreeMap merge costs O(log M).
+     *    There are 2N events.
+     *    O(N log N).
+     *
+     * 2. Traversing sorted entries:
+     *    O(M), where M <= 2N.
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(M), at most O(2N) distinct locations.
+     * Overall: O(N).
+     *
+     * When to use:
+     * - When multiple events can occur at the same location.
+     * - When you want automatic sorting and aggregation.
+     * - When implementing a Sweep Line algorithm with ordered coordinates.
+     *
+     * Advantage:
+     * No need to explicitly sort an event list.
+     * TreeMap automatically orders locations and combines duplicate keys.
+     */
+    public boolean carPoolingTreeMap(int[][] trips, int capacity) {
+        // Key = location.
+        // Value = net change in passenger count at that location.
+        TreeMap<Integer, Integer> passengerChanges = new TreeMap<>();
+
+        for (int[] values : trips) {
+            Trip trip = Trip.from(values);
+
+            // Pick up passengers at the starting location.
+            passengerChanges.merge(
+                trip.startLocation(),
+                trip.passengers(),
+                Integer::sum
+            );
+
+            // Drop off passengers at the ending location.
+            passengerChanges.merge(
+                trip.endLocation(),
+                -trip.passengers(),
+                Integer::sum
+            );
+        }
+
+        int currentPassengers = 0;
+
+        // TreeMap guarantees that locations are processed in ascending order.
+        for (Map.Entry<Integer, Integer> event :
+             passengerChanges.entrySet()) {
+
+            // Apply all passenger changes occurring at this location.
+            currentPassengers += event.getValue();
+
+            if (currentPassengers > capacity) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ================================================================
+    // APPROACH 5: DIFFERENCE ARRAY (OPTIMAL FOR GIVEN CONSTRAINTS)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This is the most efficient approach for the actual problem constraints.
+     *
+     * Constraints:
+     * 0 <= from < to <= 1000.
+     *
+     * Since the coordinate range is small and fixed, we can use a
+     * Difference Array instead of sorting events or using a TreeMap.
+     *
+     * Create:
+     * passengerChange[location]
+     *
+     * For each trip [passengers,from,to]:
+     *
+     * passengerChange[from] += passengers.
+     * passengerChange[to]   -= passengers.
+     *
+     * Why?
+     *
+     * We want to increase the passenger count beginning at from
+     * and decrease it beginning at to.
+     *
+     * These two changes define the entire travelling interval [from,to).
+     *
+     * Next, calculate the prefix sum.
+     *
+     * currentPassengers += passengerChange[location].
+     *
+     * The prefix sum gives the number of passengers in the vehicle
+     * on the segment beginning at that location.
+     *
+     * If currentPassengers > capacity, return false.
+     *
+     * Example:
+     *
+     * trips = [[2,1,5],[3,3,7]]
+     * capacity = 4
+     *
+     * Initially:
+     * passengerChange = [0,0,0,0,0,0,0,0,...]
+     *
+     * Process [2,1,5]:
+     * passengerChange[1] += 2.
+     * passengerChange[5] -= 2.
+     *
+     * Process [3,3,7]:
+     * passengerChange[3] += 3.
+     * passengerChange[7] -= 3.
+     *
+     * Changes:
+     *
+     * Location:  0  1  2  3  4  5  6  7
+     * Change:    0 +2  0 +3  0 -2  0 -3
+     *
+     * Calculate prefix sums:
+     *
+     * Location 0:
+     * currentPassengers = 0.
+     *
+     * Location 1:
+     * currentPassengers = 0 + 2 = 2.
+     *
+     * Location 2:
+     * currentPassengers = 2.
+     *
+     * Location 3:
+     * currentPassengers = 2 + 3 = 5.
+     *
+     * 5 > capacity 4, return false.
+     *
+     * IMPORTANT: WHY ADD AT to, NOT to-1?
+     *
+     * Trips use half-open intervals [from,to).
+     *
+     * Example:
+     * [2,5) means passengers are travelling through segments:
+     * [2,3), [3,4), [4,5).
+     *
+     * They are dropped off at location 5.
+     *
+     * Therefore:
+     * passengerChange[2] += passengers.
+     * passengerChange[5] -= passengers.
+     *
+     * If we subtracted at to-1, we would incorrectly remove passengers
+     * before they reach their actual destination.
+     *
+     * IMPORTANT: SIMULTANEOUS PICKUP AND DROPOFF
+     *
+     * Example:
+     * trips = [[3,1,5],[4,5,8]]
+     *
+     * At location 5:
+     * passengerChange[5] = -3 + 4 = +1.
+     *
+     * Before location 5, currentPassengers = 3.
+     * After applying the change, currentPassengers = 4.
+     *
+     * This is correct because passengers are dropped off before
+     * the new passengers are picked up.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of trips.
+     * U = maximum location coordinate.
+     *
+     * 1. Building the difference array:
+     *    Every trip performs two constant-time updates.
+     *    O(N).
+     *
+     * 2. Prefix sum:
+     *    Scan the coordinate range once.
+     *    O(U).
+     *
+     * Overall: O(N + U).
+     *
+     * Since U <= 1000 is fixed by the problem constraints:
+     * Overall: O(N).
+     *
+     * Space Complexity:
+     * O(U) for the difference array.
+     *
+     * Since U <= 1000:
+     * Auxiliary space is effectively O(1).
+     *
+     * When to use:
+     * - BEST APPROACH FOR THE ACTUAL LEETCODE PROBLEM.
+     * - When coordinates are small, non-negative and bounded.
+     * - When we need to track cumulative changes over a coordinate range.
+     *
+     * Advantage:
+     * No sorting, PriorityQueue or TreeMap is required.
+     * Just two updates per trip and one prefix-sum scan.
+     *
+     * Disadvantage:
+     * If locations were extremely large (for example, up to 10^9),
+     * allocating an array of that size would be impractical.
+     *
+     * In that case, use TreeMap or sorted events.
+     */
+    public boolean carPoolingDifferenceArray(int[][] trips, int capacity) {
+        // The problem guarantees that all locations are between 0 and 1000.
+        int[] passengerChange = new int[MAX_LOCATION + 1];
+
+        // Record passenger pickups and drop-offs.
+        for (int[] values : trips) {
+            Trip trip = Trip.from(values);
+
+            // Passengers enter the vehicle at startLocation.
+            passengerChange[trip.startLocation()] += trip.passengers();
+
+            // Passengers leave the vehicle at endLocation.
+            passengerChange[trip.endLocation()] -= trip.passengers();
+        }
+
+        int currentPassengers = 0;
+
+        // Prefix sum gives the passenger count on each travelling segment.
+        for (int location = 0;
+             location <= MAX_LOCATION;
+             location++) {
+
+            currentPassengers += passengerChange[location];
+
+            // Capacity is violated if too many passengers are travelling.
+            if (currentPassengers > capacity) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * Use Difference Array for the actual problem.
+     *
+     * The maximum location is only 1000.
+     * Therefore, a fixed-size array is much simpler and faster than
+     * sorting, a Min Heap or a TreeMap.
+     */
+    public boolean carPooling(int[][] trips, int capacity) {
+        return carPoolingDifferenceArray(trips, capacity);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = number of trips.
+     * U = maximum location coordinate (U <= 1000).
+     *
+     * +---------------------------+----------------------+----------------+
+     * | Approach                  | Time Complexity      | Space           |
+     * +---------------------------+----------------------+----------------+
+     * | Brute Force               | O(N * U)             | O(N)           |
+     * | Sorting + Min Heap        | O(N log N)           | O(N)           |
+     * | Sweep Line + Events       | O(N log N)           | O(N)           |
+     * | TreeMap + Sweep Line      | O(N log N)           | O(N)           |
+     * | Difference Array          | O(N + U)             | O(U)           |
+     * +---------------------------+----------------------+----------------+
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BRUTE FORCE:
+     *    Use when the location range is extremely small.
+     *    Easy to understand, but repeatedly scans all trips.
+     *
+     * 2. SORTING + MIN HEAP:
+     *    Use when you want to simulate actual pickup and drop-off operations.
+     *    Useful when you need to track active trips.
+     *
+     * 3. SWEEP LINE + EVENTS:
+     *    Use for general interval event processing.
+     *    Works even when coordinates are very large.
+     *
+     * 4. TREE MAP + SWEEP LINE:
+     *    Useful when events share coordinates and need to be aggregated.
+     *    TreeMap automatically maintains sorted event locations.
+     *
+     * 5. DIFFERENCE ARRAY:
+     *    BEST FOR THIS PROBLEM.
+     *    Coordinates are bounded by 1000.
+     *    Two updates per trip followed by one prefix-sum scan.
+     *    O(N + U) time and O(U) space.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with the simulation:
+     * "At every location, determine how many passengers are travelling."
+     *
+     * Recognize that checking every trip at every location is unnecessary.
+     *
+     * Derive the Sweep Line idea:
+     * "A pickup increases the passenger count, and a drop-off decreases it."
+     *
+     * Then explain the Difference Array optimization:
+     * "Because locations are small and bounded, I can store passenger
+     * changes directly in an array and calculate the prefix sum."
+     *
+     * If the interviewer changes the constraint to locations up to 10^9:
+     * Replace the Difference Array with TreeMap or sorted events.
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Car Pooling:
+     *    Difference Array / Sweep Line.
+     *
+     * Meeting Rooms II:
+     *    Min Heap / Two Pointers / Sweep Line.
+     *
+     * Corporate Flight Bookings:
+     *    Difference Array + Prefix Sum.
+     *
+     * My Calendar III:
+     *    Sweep Line / Ordered Events.
+     *
+     * Range Addition:
+     *    Difference Array.
+     *
+     * Count Days Without Meetings:
+     *    Sorting + Greedy Gap Counting.
+     *
+     * Employee Free Time:
+     *    K-Way Merge + Min Heap.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * Whenever multiple intervals contribute to a value over a range,
+     * consider using a Difference Array.
+     *
+     * Instead of updating every location inside an interval:
+     *
+     * Add at the beginning.
+     * Subtract at the ending boundary.
+     * Calculate prefix sums to recover the actual values.
+     *
+     * Also remember the interval convention:
+     *
+     * Car Pooling uses [from,to):
+     *    Add at from.
+     *    Subtract at to.
+     *
+     * Inclusive intervals [start,end]:
+     *    Add at start.
+     *    Subtract at end + 1.
+     */
+}
+

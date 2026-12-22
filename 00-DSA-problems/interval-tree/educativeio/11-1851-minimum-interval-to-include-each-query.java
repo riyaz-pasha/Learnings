@@ -878,6 +878,77 @@ class MinimumIntervalToIncludeQuery {
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * Problem: Minimum Interval to Include Each Query
  *
@@ -1047,3 +1118,1464 @@ class MinimumIntervalQuery {
         System.out.println(Arrays.toString(optimal(intervals, queries)));
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+
+/*
+ * LeetCode 1851: Minimum Interval to Include Each Query
+ *
+ * Given:
+ * - intervals[i] = [left, right], representing an inclusive interval.
+ * - queries[j] = a value for which we need to find an interval.
+ *
+ * For every query, return the length of the smallest interval that contains
+ * that query. If no interval contains the query, return -1.
+ *
+ * Interval length = right - left + 1.
+ *
+ * Example:
+ *
+ * intervals = [[1,4],[2,4],[3,6],[4,4]]
+ * queries   = [2,3,4,5]
+ *
+ * For query 2:
+ * [1,4] length = 4
+ * [2,4] length = 3
+ * Answer = 3
+ *
+ * For query 3:
+ * [1,4] length = 4
+ * [2,4] length = 3
+ * [3,6] length = 4
+ * Answer = 3
+ *
+ * For query 4:
+ * [1,4] length = 4
+ * [2,4] length = 3
+ * [3,6] length = 4
+ * [4,4] length = 1
+ * Answer = 1
+ *
+ * For query 5:
+ * [3,6] length = 4
+ * Answer = 4
+ *
+ * Output: [3,3,1,4]
+ *
+ * Important:
+ * 1. Intervals are inclusive.
+ * 2. Intervals can overlap.
+ * 3. Queries can be unordered and can contain duplicates.
+ * 4. Answers must be returned in the original query order.
+ * 5. If multiple intervals contain a query, choose the shortest.
+ *
+ * We use Java records for immutable representations and Comparators
+ * with method references for readable sorting and PriorityQueue ordering.
+ */
+class Solution {
+
+    // Immutable interval representation (Java 16+).
+    private record Interval(int start, int end) {
+
+        // Inclusive interval length.
+        // Use long for safe intermediate arithmetic.
+        long length() {
+            return (long) end - start + 1;
+        }
+
+        static Interval from(int[] values) {
+            return new Interval(values[0], values[1]);
+        }
+    }
+
+    // Stores a query together with its original position.
+    // Original index is necessary because we process queries in sorted order.
+    private record Query(int value, int originalIndex) {}
+
+    // Candidate interval maintained inside the Min Heap.
+    private record Candidate(long length, int end) {}
+
+    // Sort intervals by start ascending, then end ascending.
+    private static final Comparator<Interval> BY_START =
+        Comparator.comparingInt(Interval::start)
+                  .thenComparingInt(Interval::end);
+
+    // Sort intervals by length ascending.
+    // Shorter intervals are processed first in the Union Find approach.
+    private static final Comparator<Interval> BY_LENGTH =
+        Comparator.comparingLong(Interval::length)
+                  .thenComparingInt(Interval::start)
+                  .thenComparingInt(Interval::end);
+
+    // Sort queries by value while retaining their original positions.
+    private static final Comparator<Query> BY_QUERY_VALUE =
+        Comparator.comparingInt(Query::value)
+                  .thenComparingInt(Query::originalIndex);
+
+    // Min Heap: shortest interval comes first.
+    // For equal lengths, prefer the interval ending earlier.
+    private static final Comparator<Candidate> SHORTEST_INTERVAL_FIRST =
+        Comparator.comparingLong(Candidate::length)
+                  .thenComparingInt(Candidate::end);
+
+    // Convert int[][] into immutable interval records.
+    private static List<Interval> toIntervalList(int[][] intervals) {
+        List<Interval> result = new ArrayList<>(intervals.length);
+
+        for (int[] values : intervals) {
+            result.add(Interval.from(values));
+        }
+
+        return result;
+    }
+
+    // Attach original indexes to queries before sorting.
+    private static List<Query> toQueryList(int[] queries) {
+        List<Query> result = new ArrayList<>(queries.length);
+
+        for (int index = 0; index < queries.length; index++) {
+            result.add(new Query(queries[index], index));
+        }
+
+        return result;
+    }
+
+    // Return queries sorted by their values.
+    private static List<Query> getSortedQueries(int[] queries) {
+        List<Query> sortedQueries = toQueryList(queries);
+        sortedQueries.sort(BY_QUERY_VALUE);
+        return sortedQueries;
+    }
+
+    // ================================================================
+    // APPROACH 1: BRUTE FORCE (NESTED LOOPS)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * For every query, examine every interval.
+     *
+     * An interval [start,end] contains query if:
+     *
+     * start <= query <= end
+     *
+     * Among all intervals satisfying this condition, select the one
+     * having the minimum length.
+     *
+     * Algorithm:
+     *
+     * 1. Create an answer array initialized with -1.
+     * 2. For every query:
+     *    a. Initialize minimumLength = Integer.MAX_VALUE.
+     *    b. Iterate through every interval.
+     *    c. Check whether the interval contains the query.
+     *    d. If it does, calculate its length.
+     *    e. Maintain the minimum length.
+     * 3. Store the result at the query's original index.
+     *
+     * Example:
+     *
+     * intervals = [[1,4],[2,4],[3,6],[4,4]]
+     * queries   = [2,3,4,5]
+     *
+     * Query = 2:
+     * [1,4] -> contains 2, length 4.
+     * [2,4] -> contains 2, length 3.
+     * [3,6] -> does not contain 2.
+     * [4,4] -> does not contain 2.
+     * Minimum = 3.
+     *
+     * Query = 3:
+     * [1,4] -> length 4.
+     * [2,4] -> length 3.
+     * [3,6] -> length 4.
+     * Minimum = 3.
+     *
+     * Query = 4:
+     * [1,4] -> length 4.
+     * [2,4] -> length 3.
+     * [3,6] -> length 4.
+     * [4,4] -> length 1.
+     * Minimum = 1.
+     *
+     * Query = 5:
+     * [3,6] -> length 4.
+     * Minimum = 4.
+     *
+     * Output = [3,3,1,4].
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of intervals.
+     * Q = number of queries.
+     *
+     * For every query, we scan all N intervals.
+     *
+     * Total comparisons = Q * N.
+     *
+     * Overall: O(N * Q).
+     *
+     * Space Complexity:
+     * O(Q) for the answer array.
+     * O(1) auxiliary working space.
+     *
+     * When to use:
+     * - Best for understanding the problem.
+     * - Suitable for very small inputs.
+     * - Useful as a baseline before introducing offline processing.
+     *
+     * Disadvantage:
+     * Repeatedly checks the same intervals for different queries.
+     * This becomes expensive when both N and Q are large.
+     */
+    public int[] minIntervalBruteForce(int[][] intervals, int[] queries) {
+        int[] answer = new int[queries.length];
+        Arrays.fill(answer, -1);
+
+        for (int queryIndex = 0; queryIndex < queries.length; queryIndex++) {
+            int queryValue = queries[queryIndex];
+
+            // Best interval length found for the current query.
+            int minimumLength = Integer.MAX_VALUE;
+
+            for (int[] values : intervals) {
+                Interval interval = Interval.from(values);
+
+                // Check whether the interval contains the query.
+                if (interval.start() <= queryValue &&
+                    queryValue <= interval.end()) {
+
+                    // Keep the shortest containing interval.
+                    minimumLength = Math.min(
+                        minimumLength,
+                        (int) interval.length()
+                    );
+                }
+            }
+
+            // If no interval contains the query, leave -1.
+            if (minimumLength != Integer.MAX_VALUE) {
+                answer[queryIndex] = minimumLength;
+            }
+        }
+
+        return answer;
+    }
+
+    // ================================================================
+    // APPROACH 2: SORT INTERVALS + SORT QUERIES + MIN HEAP (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * The brute-force solution checks every interval for every query.
+     *
+     * We can avoid repeatedly checking intervals by processing queries
+     * in increasing order and maintaining only relevant intervals in a Min Heap.
+     *
+     * The Min Heap stores candidate intervals ordered by:
+     *
+     * 1. Interval length ascending.
+     * 2. End coordinate ascending.
+     *
+     * Therefore, the heap root always represents the shortest candidate.
+     *
+     * Why sort queries?
+     *
+     * Consider:
+     * queries = [5,2,4]
+     *
+     * Processing query 5 first means we may need to revisit intervals
+     * when processing query 2.
+     *
+     * Instead, sort queries:
+     * [2,4,5]
+     *
+     * When moving from a smaller query to a larger query:
+     *
+     * - New intervals may become eligible because their start <= query.
+     * - Existing intervals may expire because their end < query.
+     *
+     * These changes can be processed incrementally.
+     *
+     * We store each query's original index so that we can restore
+     * the required answer order.
+     *
+     * ALGORITHM:
+     *
+     * 1. Sort intervals by start ascending.
+     * 2. Sort queries by value ascending, retaining original indexes.
+     * 3. Create a Min Heap ordered by interval length.
+     * 4. Maintain intervalIndex pointing to the next interval to process.
+     *
+     * For each sorted query:
+     *
+     * A. ADD ELIGIBLE INTERVALS:
+     *
+     *    While interval.start <= query:
+     *        Insert interval into Min Heap.
+     *
+     *    Why?
+     *    Every interval with start <= query is a possible candidate.
+     *
+     * B. REMOVE EXPIRED INTERVALS:
+     *
+     *    While heap is not empty AND heap.peek().end < query:
+     *        Remove heap.peek().
+     *
+     *    Why?
+     *    An interval ending before query cannot contain query.
+     *
+     * C. FIND ANSWER:
+     *
+     *    If the heap is not empty:
+     *        Its root is the shortest interval containing query.
+     *
+     *    Otherwise:
+     *        No interval contains query. Answer = -1.
+     *
+     * D. Store the answer at the query's original index.
+     *
+     * IMPORTANT: WHY IS REMOVING ONLY FROM THE HEAP ROOT SUFFICIENT?
+     *
+     * The heap is ordered by interval length, NOT by end coordinate.
+     *
+     * Therefore, some expired intervals may remain deeper in the heap.
+     *
+     * Is that a problem?
+     *
+     * No.
+     *
+     * If an expired interval is at the root, remove it.
+     *
+     * If an expired interval is not at the root, some interval with
+     * an equal or smaller length is currently ahead of it.
+     *
+     * If the root is valid, it is already the shortest valid candidate.
+     * Any expired interval deeper in the heap cannot produce a shorter
+     * valid answer.
+     *
+     * If that expired interval eventually reaches the root, it will
+     * be removed before answering the next query.
+     *
+     * Therefore, repeatedly removing expired intervals from the root
+     * is sufficient.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * intervals = [[1,4],[2,4],[3,6],[4,4]]
+     * queries   = [2,3,4,5]
+     *
+     * After sorting intervals:
+     * [[1,4],[2,4],[3,6],[4,4]]
+     *
+     * Sorted queries:
+     * [(2,index=0),(3,index=1),(4,index=2),(5,index=3)]
+     *
+     * Initially:
+     * intervalIndex = 0
+     * Min Heap = []
+     *
+     * QUERY 1: value = 2
+     *
+     * Add all intervals whose start <= 2:
+     * [1,4], length 4.
+     * [2,4], length 3.
+     *
+     * Heap ordered by length:
+     * [2,4] length 3
+     * [1,4] length 4
+     *
+     * Remove expired intervals:
+     * None.
+     *
+     * Heap root = [2,4], length 3.
+     * answer[0] = 3.
+     *
+     * QUERY 2: value = 3
+     *
+     * Add [3,6], length 4.
+     *
+     * Heap:
+     * [2,4] length 3
+     * [1,4] length 4
+     * [3,6] length 4
+     *
+     * Remove expired intervals:
+     * None.
+     *
+     * Heap root = [2,4], length 3.
+     * answer[1] = 3.
+     *
+     * QUERY 3: value = 4
+     *
+     * Add [4,4], length 1.
+     *
+     * Heap:
+     * [4,4] length 1
+     * [2,4] length 3
+     * [1,4] length 4
+     * [3,6] length 4
+     *
+     * Expired intervals:
+     * end < 4?
+     * None.
+     *
+     * Heap root = [4,4], length 1.
+     * answer[2] = 1.
+     *
+     * QUERY 4: value = 5
+     *
+     * No additional intervals start <= 5.
+     *
+     * Remove expired intervals from the heap root:
+     *
+     * [4,4] -> 4 < 5, remove.
+     * [2,4] -> 4 < 5, remove.
+     * [1,4] -> 4 < 5, remove.
+     *
+     * [3,6] remains because 6 >= 5.
+     *
+     * Heap root = [3,6], length 4.
+     * answer[3] = 4.
+     *
+     * Final output:
+     * [3,3,1,4]
+     *
+     * WHY DOES SORTING QUERIES HELP?
+     *
+     * When queries increase:
+     *
+     * start <= query becomes true only once for each interval.
+     * end < query eventually becomes true as queries progress.
+     *
+     * We never need to reinsert an interval.
+     *
+     * Each interval enters the heap at most once and leaves it at most once.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of intervals.
+     * Q = number of queries.
+     *
+     * 1. Sort intervals:
+     *    O(N log N).
+     *
+     * 2. Sort queries:
+     *    O(Q log Q).
+     *
+     * 3. Insert intervals into heap:
+     *    Every interval is inserted at most once.
+     *    O(N log N).
+     *
+     * 4. Remove expired intervals:
+     *    Every interval is removed at most once.
+     *    O(N log N).
+     *
+     * 5. Answer queries:
+     *    One heap peek per query.
+     *    O(Q).
+     *
+     * Overall:
+     * O(N log N + Q log Q).
+     *
+     * This is also commonly expressed as:
+     * O((N+Q) log(N+Q)).
+     *
+     * Space Complexity:
+     * O(N) for the sorted intervals and Min Heap.
+     * O(Q) for the sorted queries and answer array.
+     *
+     * Overall: O(N+Q).
+     *
+     * When to use:
+     * - BEST GENERAL-PURPOSE APPROACH.
+     * - When answering many offline interval queries.
+     * - When you want the shortest qualifying interval.
+     * - When intervals become eligible monotonically as queries increase.
+     *
+     * This is the recommended LeetCode solution.
+     */
+    public int[] minIntervalMinHeap(int[][] intervals, int[] queries) {
+        int[] answer = new int[queries.length];
+        Arrays.fill(answer, -1);
+
+        if (queries.length == 0 || intervals.length == 0) {
+            return answer;
+        }
+
+        // Sort intervals by starting coordinate.
+        List<Interval> sortedIntervals = toIntervalList(intervals);
+        sortedIntervals.sort(BY_START);
+
+        // Sort queries while retaining their original positions.
+        List<Query> sortedQueries = getSortedQueries(queries);
+
+        // Min Heap always exposes the shortest candidate interval.
+        PriorityQueue<Candidate> minHeap =
+            new PriorityQueue<>(SHORTEST_INTERVAL_FIRST);
+
+        // Points to the next interval that has not been added to the heap.
+        int intervalIndex = 0;
+
+        for (Query query : sortedQueries) {
+
+            // STEP 1: Add every interval that has started by this query.
+            while (intervalIndex < sortedIntervals.size() &&
+                   sortedIntervals.get(intervalIndex).start() <= query.value()) {
+
+                Interval interval = sortedIntervals.get(intervalIndex);
+
+                minHeap.offer(
+                    new Candidate(
+                        interval.length(),
+                        interval.end()
+                    )
+                );
+
+                intervalIndex++;
+            }
+
+            // STEP 2: Remove expired intervals from the heap root.
+            // An interval with end < query cannot contain the current query.
+            while (!minHeap.isEmpty() &&
+                   minHeap.peek().end() < query.value()) {
+
+                minHeap.poll();
+            }
+
+            // STEP 3: The shortest remaining candidate is the answer.
+            if (!minHeap.isEmpty()) {
+                answer[query.originalIndex()] =
+                    (int) minHeap.peek().length();
+            }
+
+            // If the heap is empty, answer remains -1.
+        }
+
+        return answer;
+    }
+
+    // ================================================================
+    // APPROACH 3: SORT INTERVALS BY LENGTH + BINARY SEARCH + UNION FIND
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This approach uses a completely different greedy observation.
+     *
+     * Instead of sorting queries and finding the shortest interval
+     * using a Min Heap, sort intervals by LENGTH ascending.
+     *
+     * Process the shortest interval first.
+     *
+     * For each interval:
+     *
+     * 1. Find all queries that lie inside it using binary search.
+     * 2. Assign the interval length to every query that has not yet
+     *    received an answer.
+     * 3. Mark those queries as assigned so that future intervals
+     *    do not process them again.
+     *
+     * WHY DOES PROCESSING INTERVALS BY LENGTH WORK?
+     *
+     * Suppose a query is contained in intervals with lengths:
+     * 10, 5, 3, 8.
+     *
+     * If we process intervals in ascending length:
+     * 3, 5, 8, 10.
+     *
+     * The first interval that contains the query must be its shortest
+     * containing interval.
+     *
+     * Therefore, once a query receives an answer, we never need
+     * to consider it again.
+     *
+     * But how do we efficiently skip already answered queries?
+     *
+     * Use Disjoint Set Union (DSU), also called Union Find.
+     *
+     * KEY IDEA:
+     *
+     * Sort queries by value:
+     *
+     * [(2,index=0),(3,index=1),(4,index=2),(5,index=3)]
+     *
+     * DSU initially:
+     *
+     * parent = [0,1,2,3,4]
+     *
+     * Index 4 is a sentinel representing the position after the last query.
+     *
+     * find(i) returns the next query position that is not yet assigned.
+     *
+     * When query position i is assigned:
+     *
+     * parent[i] = find(i+1)
+     *
+     * This effectively removes i from the collection of unassigned positions.
+     *
+     * Example:
+     *
+     * Intervals are processed by length:
+     *
+     * [4,4] length 1
+     * [2,4] length 3
+     * [1,4] length 4
+     * [3,6] length 4
+     *
+     * Sorted queries:
+     * [2,3,4,5]
+     *
+     * Initially:
+     * parent = [0,1,2,3,4]
+     *
+     * PROCESS [4,4], length 1:
+     *
+     * Binary search finds query range:
+     * [4] -> index [2,2].
+     *
+     * find(2) = 2.
+     *
+     * Query 4 is unassigned.
+     * answer[4] = 1.
+     *
+     * Remove it from future processing:
+     * parent[2] = find(3) = 3.
+     *
+     * Now:
+     * parent = [0,1,3,3,4]
+     *
+     * PROCESS [2,4], length 3:
+     *
+     * Binary search finds:
+     * queries [2,3,4] -> indexes [0,2].
+     *
+     * Start with find(0) = 0.
+     *
+     * Query 2:
+     * Unassigned.
+     * answer[2] = 3.
+     * parent[0] = find(1) = 1.
+     *
+     * Query 3:
+     * find(1) = 1.
+     * Unassigned.
+     * answer[3] = 3.
+     * parent[1] = find(2) = 3.
+     *
+     * Query 4:
+     * find(3) = 3.
+     * Index 3 corresponds to query 5, which is outside the interval range.
+     *
+     * Stop.
+     *
+     * Now all queries inside [2,4] are assigned.
+     *
+     * PROCESS [1,4], length 4:
+     *
+     * Binary search finds query indexes [0,2].
+     *
+     * find(0) eventually returns 3.
+     * 3 > rightIndex 2.
+     *
+     * Every query in this range is already assigned.
+     * Skip the interval's query range without scanning individual queries.
+     *
+     * PROCESS [3,6], length 4:
+     *
+     * Binary search finds query indexes [1,3].
+     *
+     * find(1) returns 3.
+     *
+     * Query 5 is still unassigned.
+     * Assign answer[5] = 4.
+     *
+     * Final answers:
+     * [3,3,1,4]
+     *
+     * IMPORTANT: BINARY SEARCH BOUNDARIES
+     *
+     * For interval [start,end], find:
+     *
+     * leftIndex:
+     *     First query >= start.
+     *
+     * rightExclusive:
+     *     First query > end.
+     *
+     * Therefore, the query indexes covered by the interval are:
+     * [leftIndex, rightExclusive).
+     *
+     * We maintain explicit answer variables inside both binary searches.
+     * We do not return low or high.
+     *
+     * WHY IS DSU EFFECTIVE HERE?
+     *
+     * Without DSU, we might repeatedly examine queries that already
+     * have their shortest answer.
+     *
+     * With DSU:
+     * Every query is assigned at most once.
+     *
+     * After assignment, find() jumps to the next unassigned query.
+     *
+     * Path compression makes these jumps almost constant time amortized.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of intervals.
+     * Q = number of queries.
+     *
+     * 1. Sort intervals by length:
+     *    O(N log N).
+     *
+     * 2. Sort queries:
+     *    O(Q log Q).
+     *
+     * 3. Binary searches:
+     *    Two searches per interval.
+     *    O(N log Q).
+     *
+     * 4. DSU processing:
+     *    Every query is assigned at most once.
+     *    O(Q * alpha(Q)) amortized.
+     *
+     * Overall:
+     * O(N log N + Q log Q + N log Q + Q * alpha(Q)).
+     *
+     * Simplified:
+     * O((N+Q) log(N+Q)).
+     *
+     * Space Complexity:
+     * O(N) for sorted intervals.
+     * O(Q) for sorted queries, DSU parent and answers.
+     *
+     * Overall: O(N+Q).
+     *
+     * When to use:
+     * - When intervals can be processed in increasing cost/length order.
+     * - When every query needs to be assigned only once.
+     * - When you want to combine sorting, binary search and Union Find.
+     *
+     * Advantage:
+     * Each query is assigned exactly once.
+     * No Min Heap is required.
+     *
+     * Disadvantage:
+     * More complicated than the Min Heap solution.
+     * The Union Find structure is an additional concept that must be explained.
+     */
+    public int[] minIntervalUnionFind(int[][] intervals, int[] queries) {
+        int[] answer = new int[queries.length];
+        Arrays.fill(answer, -1);
+
+        if (queries.length == 0 || intervals.length == 0) {
+            return answer;
+        }
+
+        // Process the shortest intervals first.
+        List<Interval> intervalsByLength = toIntervalList(intervals);
+        intervalsByLength.sort(BY_LENGTH);
+
+        // Sort queries while retaining original indexes.
+        List<Query> sortedQueries = getSortedQueries(queries);
+
+        int queryCount = sortedQueries.size();
+
+        // DSU parent array contains one extra sentinel position.
+        // find(queryCount) means there are no more unassigned queries.
+        int[] parent = new int[queryCount + 1];
+
+        for (int index = 0; index <= queryCount; index++) {
+            parent[index] = index;
+        }
+
+        for (Interval interval : intervalsByLength) {
+
+            // Find the first query >= interval.start.
+            int leftIndex = lowerBoundQuery(
+                sortedQueries,
+                interval.start()
+            );
+
+            // Find the first query > interval.end.
+            int rightExclusive = upperBoundQuery(
+                sortedQueries,
+                interval.end()
+            );
+
+            // No query falls inside this interval.
+            if (leftIndex >= rightExclusive) {
+                continue;
+            }
+
+            // Start from the first unassigned query in this interval's range.
+            int queryIndex = findNextUnassigned(parent, leftIndex);
+
+            while (queryIndex < rightExclusive) {
+
+                Query query = sortedQueries.get(queryIndex);
+
+                // Because intervals are sorted by length ascending,
+                // this is the shortest interval that contains this query.
+                answer[query.originalIndex()] = (int) interval.length();
+
+                // Mark the current query as assigned.
+                // Connect it to the next unassigned query.
+                parent[queryIndex] = findNextUnassigned(
+                    parent,
+                    queryIndex + 1
+                );
+
+                // Jump directly to the next unassigned query.
+                queryIndex = findNextUnassigned(parent, queryIndex);
+            }
+        }
+
+        return answer;
+    }
+
+    // ================================================================
+    // BINARY SEARCH HELPERS FOR UNION FIND APPROACH
+    // ================================================================
+
+    /*
+     * Find the FIRST query whose value >= target.
+     *
+     * This is a lower-bound search.
+     *
+     * Explicit answer variable:
+     * resultIndex = sortedQueries.size()
+     *
+     * If no query satisfies the condition, the result remains size().
+     */
+    private int lowerBoundQuery(List<Query> sortedQueries, int target) {
+        int left = 0;
+        int right = sortedQueries.size() - 1;
+
+        int resultIndex = sortedQueries.size();
+
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+
+            if (sortedQueries.get(middle).value() >= target) {
+                // Valid candidate.
+                // Continue searching left for the first valid position.
+                resultIndex = middle;
+                right = middle - 1;
+            } else {
+                // Current query is too small.
+                left = middle + 1;
+            }
+        }
+
+        return resultIndex;
+    }
+
+    /*
+     * Find the FIRST query whose value > target.
+     *
+     * This is an upper-bound search.
+     *
+     * Explicit answer variable:
+     * resultIndex = sortedQueries.size()
+     */
+    private int upperBoundQuery(List<Query> sortedQueries, int target) {
+        int left = 0;
+        int right = sortedQueries.size() - 1;
+
+        int resultIndex = sortedQueries.size();
+
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+
+            if (sortedQueries.get(middle).value() > target) {
+                // Valid candidate.
+                // Continue searching left for the first position > target.
+                resultIndex = middle;
+                right = middle - 1;
+            } else {
+                // Current query is <= target.
+                left = middle + 1;
+            }
+        }
+
+        return resultIndex;
+    }
+
+    // Return the next unassigned query position.
+    // Path compression makes repeated jumps very efficient.
+    private int findNextUnassigned(int[] parent, int index) {
+        if (parent[index] != index) {
+            parent[index] = findNextUnassigned(parent, parent[index]);
+        }
+
+        return parent[index];
+    }
+
+    // ================================================================
+    // APPROACH 4: COORDINATE COMPRESSION + SEGMENT TREE
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of finding the answer independently for each query,
+     * process every interval as a RANGE UPDATE over query positions.
+     *
+     * Key observation:
+     *
+     * An interval [start,end] contains every query value x satisfying:
+     *
+     * start <= x <= end.
+     *
+     * Sort all queries by value.
+     *
+     * Now all queries covered by a particular interval form a contiguous
+     * range of indexes.
+     *
+     * For an interval:
+     *
+     * Find:
+     * leftIndex = first query >= start.
+     * rightExclusive = first query > end.
+     *
+     * The interval covers sorted query indexes:
+     * [leftIndex,rightExclusive).
+     *
+     * Its length is a candidate answer for every query in that range.
+     *
+     * We need to perform:
+     *
+     * Range update:
+     *     For every query position in [leftIndex,rightIndex],
+     *     update its answer with:
+     *
+     *     answer[position] = min(answer[position], interval.length).
+     *
+     * Point query:
+     *     For every query position, retrieve its minimum assigned length.
+     *
+     * A Segment Tree supports both operations efficiently.
+     *
+     * KEY OPTIMIZATION:
+     *
+     * We do not need a full lazy propagation implementation.
+     *
+     * Every range update can be stored on the fully covered segment-tree
+     * nodes.
+     *
+     * For a point query, walk from the root to the leaf and take the
+     * minimum value stored on that path.
+     *
+     * Why does this work?
+     *
+     * Any range update affecting a point must be stored at one of the
+     * nodes on that point's root-to-leaf path.
+     *
+     * Therefore, the minimum value across those nodes is exactly
+     * the minimum interval length covering that query.
+     *
+     * Example:
+     *
+     * Sorted queries:
+     * [2,3,4,5]
+     *
+     * Intervals:
+     * [1,4] length 4
+     * [2,4] length 3
+     * [3,6] length 4
+     * [4,4] length 1
+     *
+     * RANGE UPDATE 1:
+     *
+     * [1,4] covers query indexes [0,2].
+     * Update range [0,2] with 4.
+     *
+     * RANGE UPDATE 2:
+     *
+     * [2,4] covers query indexes [0,2].
+     * Update range [0,2] with 3.
+     *
+     * The minimum for these positions is now 3.
+     *
+     * RANGE UPDATE 3:
+     *
+     * [3,6] covers query indexes [1,3].
+     * Update range [1,3] with 4.
+     *
+     * QUERY 2:
+     * Minimum covering length = 3.
+     *
+     * QUERY 3:
+     * Minimum covering length = 3.
+     *
+     * QUERY 4:
+     * Minimum covering length = 1.
+     *
+     * QUERY 5:
+     * Minimum covering length = 4.
+     *
+     * Result:
+     * [3,3,1,4].
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = number of intervals.
+     * Q = number of queries.
+     *
+     * 1. Sort queries:
+     *    O(Q log Q).
+     *
+     * 2. For every interval:
+     *    Lower bound: O(log Q).
+     *    Upper bound: O(log Q).
+     *    Segment Tree range update: O(log Q).
+     *
+     *    Total: O(N log Q).
+     *
+     * 3. For every query:
+     *    Segment Tree point query: O(log Q).
+     *    Total: O(Q log Q).
+     *
+     * Overall:
+     * O((N+Q) log Q).
+     *
+     * Space Complexity:
+     * O(Q) for sorted queries and the Segment Tree.
+     * Segment Tree uses approximately 4Q nodes.
+     *
+     * When to use:
+     * - When the problem naturally involves range updates and point queries.
+     * - When you want to reuse Segment Tree techniques.
+     * - When multiple intervals contribute candidate values to query ranges.
+     *
+     * Disadvantage:
+     * More implementation complexity than the Min Heap approach.
+     *
+     * For this particular problem, Min Heap is usually easier to derive
+     * and explain in an interview.
+     */
+    public int[] minIntervalSegmentTree(int[][] intervals, int[] queries) {
+        int[] answer = new int[queries.length];
+        Arrays.fill(answer, -1);
+
+        if (queries.length == 0 || intervals.length == 0) {
+            return answer;
+        }
+
+        // Sort all queries while retaining their original indexes.
+        // Duplicate query values are allowed and handled independently.
+        List<Query> sortedQueries = getSortedQueries(queries);
+
+        SegmentTree segmentTree = new SegmentTree(sortedQueries.size());
+
+        // Every interval contributes its length to a contiguous range
+        // of sorted query positions.
+        for (int[] values : intervals) {
+            Interval interval = Interval.from(values);
+
+            // First query whose value >= interval.start.
+            int leftIndex = lowerBoundQuery(
+                sortedQueries,
+                interval.start()
+            );
+
+            // First query whose value > interval.end.
+            int rightExclusive = upperBoundQuery(
+                sortedQueries,
+                interval.end()
+            );
+
+            // No query lies inside this interval.
+            if (leftIndex >= rightExclusive) {
+                continue;
+            }
+
+            // Apply a range minimum update.
+            segmentTree.update(
+                leftIndex,
+                rightExclusive - 1,
+                interval.length()
+            );
+        }
+
+        // Retrieve the minimum covering interval length for each query.
+        for (int sortedIndex = 0;
+             sortedIndex < sortedQueries.size();
+             sortedIndex++) {
+
+            Query query = sortedQueries.get(sortedIndex);
+
+            long minimumLength = segmentTree.query(sortedIndex);
+
+            if (minimumLength != Long.MAX_VALUE) {
+                answer[query.originalIndex()] = (int) minimumLength;
+            }
+        }
+
+        return answer;
+    }
+
+    // Segment Tree supporting:
+    // 1. Range minimum update: update every position in [left,right]
+    //    with the minimum of its existing value and a candidate length.
+    // 2. Point query: retrieve the minimum value affecting one position.
+    private static class SegmentTree {
+
+        private final int size;
+
+        // Stores the minimum candidate assigned to each tree node.
+        //
+        // A range update is stored at fully covered nodes.
+        // Point queries collect minimum values along the root-to-leaf path.
+        private final long[] minimumAtNode;
+
+        private SegmentTree(int size) {
+            this.size = size;
+            this.minimumAtNode = new long[4 * size];
+
+            Arrays.fill(minimumAtNode, Long.MAX_VALUE);
+        }
+
+        // Public range update.
+        private void update(int left, int right, long candidateLength) {
+            if (left > right || size == 0) {
+                return;
+            }
+
+            update(
+                1,
+                0,
+                size - 1,
+                left,
+                right,
+                candidateLength
+            );
+        }
+
+        // Range chmin update:
+        // Apply candidateLength to every point in [queryLeft,queryRight].
+        private void update(
+            int node,
+            int segmentLeft,
+            int segmentRight,
+            int queryLeft,
+            int queryRight,
+            long candidateLength
+        ) {
+            // No intersection between the current tree segment and update range.
+            if (queryRight < segmentLeft || segmentRight < queryLeft) {
+                return;
+            }
+
+            // The current node is completely covered by the update range.
+            // Store the minimum candidate here without visiting its children.
+            if (queryLeft <= segmentLeft && segmentRight <= queryRight) {
+                minimumAtNode[node] = Math.min(
+                    minimumAtNode[node],
+                    candidateLength
+                );
+                return;
+            }
+
+            int middle = segmentLeft + (segmentRight - segmentLeft) / 2;
+
+            // Update the left child if the range intersects it.
+            if (queryLeft <= middle) {
+                update(
+                    node * 2,
+                    segmentLeft,
+                    middle,
+                    queryLeft,
+                    queryRight,
+                    candidateLength
+                );
+            }
+
+            // Update the right child if the range intersects it.
+            if (queryRight > middle) {
+                update(
+                    node * 2 + 1,
+                    middle + 1,
+                    segmentRight,
+                    queryLeft,
+                    queryRight,
+                    candidateLength
+                );
+            }
+        }
+
+        // Public point query.
+        private long query(int index) {
+            return query(
+                1,
+                0,
+                size - 1,
+                index,
+                Long.MAX_VALUE
+            );
+        }
+
+        // Collect the minimum candidate along the root-to-leaf path.
+        private long query(
+            int node,
+            int segmentLeft,
+            int segmentRight,
+            int targetIndex,
+            long minimumSoFar
+        ) {
+            // Include the candidate stored at the current node.
+            minimumSoFar = Math.min(
+                minimumSoFar,
+                minimumAtNode[node]
+            );
+
+            // Reached the leaf representing the requested query.
+            if (segmentLeft == segmentRight) {
+                return minimumSoFar;
+            }
+
+            int middle = segmentLeft + (segmentRight - segmentLeft) / 2;
+
+            if (targetIndex <= middle) {
+                return query(
+                    node * 2,
+                    segmentLeft,
+                    middle,
+                    targetIndex,
+                    minimumSoFar
+                );
+            }
+
+            return query(
+                node * 2 + 1,
+                middle + 1,
+                segmentRight,
+                targetIndex,
+                minimumSoFar
+            );
+        }
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * Use Sorting + Min Heap.
+     *
+     * Why?
+     * - Intervals become eligible monotonically as sorted queries increase.
+     * - Every interval is inserted at most once.
+     * - Every interval is removed at most once.
+     * - The heap always exposes the shortest valid candidate.
+     *
+     * Time: O(N log N + Q log Q).
+     * Space: O(N + Q).
+     */
+    public int[] minInterval(int[][] intervals, int[] queries) {
+        return minIntervalMinHeap(intervals, queries);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = number of intervals.
+     * Q = number of queries.
+     *
+     * +------------------------------+-------------------------+------------+
+     * | Approach                     | Time                    | Space      |
+     * +------------------------------+-------------------------+------------+
+     * | Brute Force                  | O(N * Q)                | O(Q)       |
+     * | Sorting + Min Heap           | O(N log N + Q log Q)    | O(N + Q)   |
+     * | Sorting + Binary Search + DSU| O((N+Q) log(N+Q))       | O(N + Q)   |
+     * | Segment Tree                 | O((N+Q) log Q)          | O(Q)       |
+     * +------------------------------+-------------------------+------------+
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BRUTE FORCE:
+     *    Use to understand the problem.
+     *    For every query, inspect every interval.
+     *    O(N * Q) time.
+     *
+     * 2. SORTING + MIN HEAP:
+     *    BEST GENERAL-PURPOSE APPROACH.
+     *    Process queries in ascending order.
+     *    Insert intervals as they become eligible.
+     *    Remove expired intervals from the heap.
+     *    The heap root provides the shortest valid interval.
+     *
+     * 3. SORTING + BINARY SEARCH + UNION FIND:
+     *    Interesting alternative using greedy assignment.
+     *    Process intervals from shortest to longest.
+     *    Assign each query only once.
+     *    DSU jumps over queries that are already answered.
+     *
+     * 4. SEGMENT TREE:
+     *    Treat every interval as a range minimum update over sorted queries.
+     *    Each query performs a point minimum query.
+     *    Useful for learning coordinate compression and Segment Trees.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with brute force:
+     * "For every query, scan all intervals and find the shortest
+     * interval containing it."
+     *
+     * Then identify the offline-processing opportunity:
+     * "Instead of processing queries in their original order, sort them
+     * by value while keeping their original indexes."
+     *
+     * Introduce the Min Heap:
+     * "As queries increase, intervals become eligible when their start
+     * is reached and become invalid when their end is passed. A Min Heap
+     * allows me to retrieve the shortest remaining candidate."
+     *
+     * This gives:
+     * O(N log N + Q log Q) time.
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Minimum Interval to Include Each Query:
+     *     Offline Queries + Sorting + Min Heap.
+     *
+     * Smallest Range Covering Elements from K Lists:
+     *     K-Way Merge + Min Heap.
+     *
+     * Employee Free Time:
+     *     K-Way Merge + Min Heap.
+     *
+     * Meeting Rooms II:
+     *     Sorting + Min Heap / Two Pointers.
+     *
+     * Find Right Interval:
+     *     Sorting + Binary Search.
+     *
+     * Process Tasks Using Servers:
+     *     Sorting + Multiple PriorityQueues.
+     *
+     * Range Module:
+     *     TreeMap / Segment Tree.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * Whenever many queries ask for the best interval satisfying a
+     * condition:
+     *
+     * 1. Check whether queries can be reordered.
+     * 2. Sort queries while retaining their original indexes.
+     * 3. Identify when intervals become eligible.
+     * 4. Identify when intervals expire.
+     * 5. Use a data structure that exposes the best eligible candidate.
+     *
+     * For this problem:
+     *
+     * Eligible:
+     *     interval.start <= query.
+     *
+     * Expired:
+     *     interval.end < query.
+     *
+     * Best candidate:
+     *     Minimum interval length.
+     *
+     * Data structure:
+     *     Min Heap.
+     *
+     * This is a classic example of OFFLINE QUERY PROCESSING.
+     */
+}
+
+
+
+
+

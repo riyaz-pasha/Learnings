@@ -774,3 +774,529 @@ class MergeIntervals {
             trialCount - mismatchCount, trialCount);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.List;
+
+/*
+ * LeetCode 56: Merge Intervals
+ *
+ * Given intervals, merge all overlapping intervals and return the resulting
+ * non-overlapping intervals.
+ *
+ * Example:
+ * Input:  [[1,3],[2,6],[8,10],[15,18]]
+ * Output: [[1,6],[8,10],[15,18]]
+ *
+ * Important:
+ * Intervals are closed intervals [start, end].
+ * [1,4] and [4,6] overlap at coordinate 4, so merge them.
+ * [1,4] and [5,6] do not overlap, so keep them separate.
+ *
+ * We use a record to represent an interval instead of repeatedly accessing
+ * int[] elements through indexes.
+ */
+public class MergeIntervals {
+
+    private record Interval(int start, int end) {}
+
+    // Converts the input int[][] into records and sorts by start, then end.
+    // Comparator.comparingInt(Interval::start) avoids index-based comparators.
+    private static List<Interval> getSortedIntervals(int[][] intervals) {
+        List<Interval> sorted = new ArrayList<>(intervals.length);
+
+        for (int[] interval : intervals) {
+            sorted.add(new Interval(interval[0], interval[1]));
+        }
+
+        sorted.sort(
+            Comparator.comparingInt(Interval::start)
+                      .thenComparingInt(Interval::end)
+        );
+
+        return sorted;
+    }
+
+    // Converts a list of interval records back into LeetCode's required int[][].
+    private static int[][] toArray(List<Interval> intervals) {
+        int[][] result = new int[intervals.size()][2];
+
+        for (int i = 0; i < intervals.size(); i++) {
+            Interval interval = intervals.get(i);
+            result[i][0] = interval.start();
+            result[i][1] = interval.end();
+        }
+
+        return result;
+    }
+
+    // ================================================================
+    // APPROACH 1: COORDINATE MARKING
+    // ================================================================
+    /*
+     * Intuition:
+     * Instead of comparing intervals with each other, represent the coordinate
+     * range using a boolean array.
+     *
+     * covered[i] = true means that the corresponding coordinate is covered
+     * by at least one input interval.
+     *
+     * After marking all intervals, consecutive covered coordinates form
+     * a merged interval.
+     *
+     * IMPORTANT CORRECTION TO THE BASIC COORDINATE-MARKING APPROACH:
+     *
+     * Simply marking every integer coordinate from start to end is incorrect
+     * for the standard interval problem.
+     *
+     * For example:
+     * [[1,2],[3,4]]
+     *
+     * Marking integer coordinates produces:
+     * 1 2 3 4
+     *
+     * All positions are marked consecutively, so a basic scan incorrectly
+     * returns [1,4]. But [1,2] and [3,4] do not overlap.
+     *
+     * Solution:
+     * Scale every coordinate by 2.
+     *
+     * Original coordinate 1 becomes index 2.
+     * Original coordinate 1.5 becomes index 3.
+     * Original coordinate 2 becomes index 4.
+     *
+     * Now:
+     * [1,2] marks indexes 2,3,4.
+     * [3,4] marks indexes 6,7,8.
+     *
+     * Index 5 is unmarked, correctly separating the intervals.
+     *
+     * Scaling by 2 is sufficient because this problem has integer endpoints.
+     * It gives us a midpoint between any two distinct integer coordinates.
+     *
+     * Example:
+     * Input: [[1,3],[2,6],[8,10],[15,18]]
+     *
+     * [1,3] marks indexes 2 through 6.
+     * [2,6] marks indexes 4 through 12.
+     * Their marked ranges overlap, producing one continuous run: 2 through 12.
+     * Converting back gives [1,6].
+     *
+     * [8,10] and [15,18] form two separate runs.
+     *
+     * Time Complexity:
+     * Let M be the maximum endpoint and n be the number of intervals.
+     *
+     * 1. Finding maxEnd takes O(n).
+     * 2. Marking coordinates takes:
+     *    O(sum of (2 * (end - start) + 1)) across all intervals.
+     * 3. Scanning the boolean array takes O(M).
+     *
+     * Overall: O(n + M + sum of interval lengths).
+     *
+     * Space Complexity: O(M).
+     * The boolean array requires approximately 2 * M positions.
+     *
+     * When to use:
+     * Only when coordinates are non-negative, integer-valued and within
+     * a small bounded range. This is suitable for dense, limited coordinate
+     * spaces, but not for large or arbitrary coordinate values.
+     */
+    public static int[][] mergeCoordinateMarking(int[][] intervals) {
+        if (intervals.length == 0) {
+            return new int[0][];
+        }
+
+        // LeetCode 56 guarantees non-negative, bounded integer endpoints.
+        int maxEnd = 0;
+
+        for (int[] interval : intervals) {
+            maxEnd = Math.max(maxEnd, interval[1]);
+        }
+
+        // Scaling by 2 allows us to distinguish adjacent but non-overlapping
+        // integer intervals. Index 2 * coordinate represents that coordinate.
+        boolean[] covered = new boolean[2 * maxEnd + 1];
+
+        // Mark every scaled coordinate covered by each interval.
+        // Arrays.fill marks the range [from, to), so use to + 1.
+        for (int[] interval : intervals) {
+            int from = 2 * interval[0];
+            int to = 2 * interval[1];
+
+            Arrays.fill(covered, from, to + 1, true);
+        }
+
+        List<Interval> merged = new ArrayList<>();
+        int pointer = 0;
+
+        // Every continuous run of true values represents one merged interval.
+        while (pointer < covered.length) {
+
+            if (!covered[pointer]) {
+                pointer++;
+                continue;
+            }
+
+            int runStart = pointer;
+
+            // Move until the current continuous covered region ends.
+            while (pointer < covered.length && covered[pointer]) {
+                pointer++;
+            }
+
+            int runEnd = pointer - 1;
+
+            // Convert scaled indexes back to original coordinates.
+            // Both boundaries are even because interval endpoints are integers.
+            merged.add(new Interval(runStart / 2, runEnd / 2));
+        }
+
+        return toArray(merged);
+    }
+
+    // ================================================================
+    // APPROACH 2: SORTING + GREEDY MERGING (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     * Sorting makes the merging process straightforward.
+     *
+     * Sort intervals by their starting coordinate.
+     *
+     * Once sorted, we only need to compare the next interval with the
+     * interval currently being merged.
+     *
+     * Why does sorting help?
+     *
+     * Consider:
+     * [[8,10],[1,3],[15,18],[2,6]]
+     *
+     * After sorting:
+     * [[1,3],[2,6],[8,10],[15,18]]
+     *
+     * We now know that no future interval can start before the current one.
+     * Therefore, we only need to compare the next interval's start with
+     * the current merged interval's end.
+     *
+     * Merging conditions:
+     *
+     * 1. next.start() <= current.end()
+     *    The intervals overlap, including sharing an endpoint.
+     *    Merge them by extending the current end:
+     *    current.end = max(current.end, next.end)
+     *
+     * 2. next.start() > current.end()
+     *    There is a gap between the intervals.
+     *    Add the current interval to the result and start a new one.
+     *
+     * Example dry run:
+     *
+     * Sorted input: [[1,3],[2,6],[8,10],[15,18]]
+     *
+     * Initially:
+     * current = [1,3]
+     *
+     * Compare [2,6]:
+     * 2 <= 3, so they overlap.
+     * current = [1,max(3,6)] = [1,6]
+     *
+     * Compare [8,10]:
+     * 8 > 6, so there is no overlap.
+     * Add [1,6] to the result.
+     * current = [8,10]
+     *
+     * Compare [15,18]:
+     * 15 > 10, so there is no overlap.
+     * Add [8,10] to the result.
+     * current = [15,18]
+     *
+     * Finally, add the remaining current interval.
+     *
+     * Result: [[1,6],[8,10],[15,18]]
+     *
+     * IMPORTANT: Use Math.max() when extending the end.
+     *
+     * Consider:
+     * [[1,10],[2,3]]
+     *
+     * The second interval is completely contained in the first.
+     * Overwriting current.end with next.end would incorrectly produce [1,3].
+     * Math.max(10,3) correctly preserves [1,10].
+     *
+     * Time Complexity:
+     * 1. Converting input to records takes O(n).
+     * 2. Sorting takes O(n log n).
+     * 3. Merging takes O(n), because every interval is visited once.
+     * 4. Converting the result to int[][] takes O(n).
+     *
+     * Overall: O(n log n).
+     *
+     * Space Complexity: O(n).
+     * We create a list of records, a result list and the output array.
+     * The original input is not modified.
+     *
+     * This is the best general-purpose approach for LeetCode 56.
+     */
+    public static int[][] mergeOptimal(int[][] intervals) {
+        if (intervals.length == 0) {
+            return new int[0][];
+        }
+
+        // Create independent records and sort them by start coordinate.
+        // The caller's original int[][] is not modified.
+        List<Interval> sorted = getSortedIntervals(intervals);
+
+        List<Interval> merged = new ArrayList<>();
+
+        // Start with the first interval as the current merged interval.
+        Interval current = sorted.get(0);
+
+        for (int i = 1; i < sorted.size(); i++) {
+            Interval next = sorted.get(i);
+
+            if (next.start() <= current.end()) {
+                // Overlap detected.
+                // Extend the current interval only when the next one ends later.
+                current = new Interval(
+                    current.start(),
+                    Math.max(current.end(), next.end())
+                );
+            } else {
+                // No overlap.
+                // Finalize the current interval and begin a new one.
+                merged.add(current);
+                current = next;
+            }
+        }
+
+        // The final current interval is not added inside the loop.
+        // Always remember to add it after processing all intervals.
+        merged.add(current);
+
+        return toArray(merged);
+    }
+
+    // ================================================================
+    // APPROACH 3: SORTING + STACK
+    // ================================================================
+    /*
+     * Intuition:
+     * This approach uses the same sorting idea as the optimal approach.
+     * The difference is that we use a stack to maintain merged intervals.
+     *
+     * Why a stack?
+     * Since intervals are sorted by their starting coordinates, a newly
+     * processed interval can only overlap with the most recently merged
+     * interval. If it does not overlap with the stack's top, it cannot
+     * overlap with any earlier interval either.
+     *
+     * Algorithm:
+     *
+     * 1. Sort intervals by start coordinate.
+     * 2. Iterate over the sorted intervals.
+     * 3. If the stack is empty, push the interval.
+     * 4. Otherwise, compare the current interval with the stack's top:
+     *
+     *    a. If stack top's end < current.start:
+     *       No overlap. Push the current interval.
+     *
+     *    b. Otherwise:
+     *       They overlap. Pop the previous interval, merge them using
+     *       Math.max(), and push the merged interval.
+     *
+     * We use addLast(), peekLast() and removeLast() so the last element
+     * behaves as the top of the stack.
+     *
+     * Example:
+     * Input: [[1,3],[2,6],[8,10],[15,18]]
+     *
+     * Sorted input:
+     * [[1,3],[2,6],[8,10],[15,18]]
+     *
+     * Process [1,3]:
+     * Stack: [[1,3]]
+     *
+     * Process [2,6]:
+     * Stack top = [1,3]
+     * 2 <= 3, so they overlap.
+     * Pop [1,3], merge into [1,6], push it.
+     * Stack: [[1,6]]
+     *
+     * Process [8,10]:
+     * Stack top = [1,6]
+     * 8 > 6, so there is no overlap.
+     * Push [8,10].
+     * Stack: [[1,6],[8,10]]
+     *
+     * Process [15,18]:
+     * Stack top = [8,10]
+     * 15 > 10, so there is no overlap.
+     * Push [15,18].
+     * Stack: [[1,6],[8,10],[15,18]]
+     *
+     * The stack now contains the merged intervals in sorted order.
+     *
+     * Time Complexity:
+     * 1. Converting and sorting intervals takes O(n log n).
+     * 2. Each interval is pushed once.
+     * 3. Each overlapping interval causes at most one pop.
+     * 4. Converting the stack into the output takes O(n).
+     *
+     * Overall: O(n log n).
+     *
+     * Space Complexity: O(n).
+     * The sorted records and stack can each contain O(n) intervals.
+     * The output array also requires O(n) space.
+     *
+     * When to use:
+     * Useful when the problem naturally requires stack operations or when
+     * you want to maintain the merged results using an explicit stack.
+     *
+     * For this particular problem, it does not improve the time or space
+     * complexity over the greedy approach.
+     */
+    public static int[][] mergeUsingStack(int[][] intervals) {
+        if (intervals.length == 0) {
+            return new int[0][];
+        }
+
+        // Sorting is essential. Without it, comparing only against the
+        // stack's top would not be sufficient to merge all intervals.
+        List<Interval> sorted = getSortedIntervals(intervals);
+
+        Deque<Interval> stack = new ArrayDeque<>();
+
+        for (Interval current : sorted) {
+
+            if (stack.isEmpty()) {
+                // The first interval has nothing to merge with.
+                stack.addLast(current);
+                continue;
+            }
+
+            Interval previous = stack.peekLast();
+
+            if (previous.end() < current.start()) {
+                // The current interval starts after the previous one ends.
+                // They are disjoint, so preserve both intervals.
+                stack.addLast(current);
+            } else {
+                // The intervals overlap, including when they share an endpoint.
+                // Remove the previous interval and replace it with their union.
+                stack.removeLast();
+
+                Interval merged = new Interval(
+                    previous.start(),
+                    Math.max(previous.end(), current.end())
+                );
+
+                stack.addLast(merged);
+            }
+        }
+
+        // addLast() preserves sorted order from first to last.
+        return toArray(new ArrayList<>(stack));
+    }
+
+    // ================================================================
+    // WHICH APPROACH SHOULD YOU USE?
+    // ================================================================
+    /*
+     * | Approach                  | Time Complexity | Space Complexity |
+     * |---------------------------|-----------------|------------------|
+     * | Coordinate Marking        | Coordinate-based| O(M)             |
+     * | Sorting + Greedy Merging  | O(n log n)      | O(n)             |
+     * | Sorting + Stack           | O(n log n)      | O(n)             |
+     *
+     * M = maximum coordinate range.
+     * n = number of input intervals.
+     *
+     * 1. COORDINATE MARKING:
+     *    Use only when coordinates are small, non-negative integers and
+     *    the coordinate range is sufficiently dense.
+     *    Avoid it when coordinates are huge or arbitrary.
+     *
+     * 2. SORTING + GREEDY MERGING:
+     *    BEST CHOICE for the standard Merge Intervals problem.
+     *    Sorting gives a predictable order, and a single current interval
+     *    is enough to merge everything in one pass.
+     *    It is simpler and has less overhead than using a stack.
+     *
+     * 3. SORTING + STACK:
+     *    Correct, but does not provide an asymptotic advantage here.
+     *    Prefer it when a stack is naturally useful for additional
+     *    processing or when extending the problem with stack-based logic.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *    Lead with Sorting + Greedy Merging.
+     *
+     *    The key observation to explain:
+     *    "After sorting by start coordinate, I only need to compare each
+     *    interval with the end of the current merged interval. If they
+     *    overlap, extend the end; otherwise, finalize the current interval
+     *    and start a new one."
+     *
+     *    This gives O(n log n) time, dominated by sorting, followed by
+     *    a single O(n) merging pass.
+     */
+}
+
+

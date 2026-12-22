@@ -690,3 +690,893 @@ class RemoveCoveredIntervals {
     private record TestCase(String description, int[][] intervals, int expected) {
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/*
+ * LeetCode 1288: Remove Covered Intervals
+ *
+ * Given intervals, remove every interval that is completely covered by
+ * another interval and return the number of remaining intervals.
+ *
+ * An interval [a,b) is covered by [c,d) when:
+ * c <= a AND b <= d
+ *
+ * In other words:
+ * covering.start() <= current.start()
+ * covering.end() >= current.end()
+ *
+ * Example 1:
+ * Input:  [[1,4],[3,6],[2,8]]
+ * Output: 2
+ *
+ * Explanation:
+ * [2,8] covers [3,6] because:
+ * 2 <= 3 AND 8 >= 6.
+ *
+ * [1,4] is not covered by any interval.
+ * [2,8] is not covered by any interval.
+ *
+ * Remaining intervals: [[1,4],[2,8]]
+ *
+ * Example 2:
+ * Input:  [[1,4],[2,3]]
+ * Output: 1
+ *
+ * [1,4] completely covers [2,3].
+ *
+ * Important:
+ * 1. Intervals can overlap without one covering the other.
+ * 2. Partial overlap does not mean an interval is covered.
+ * 3. All intervals are unique according to the problem constraints.
+ *
+ * We use Java records for immutable interval representations and
+ * Comparator.comparingInt() with method references for sorting.
+ */
+class Solution {
+
+    // Immutable interval representation using Java records (Java 16+).
+    private record Interval(int start, int end) {
+
+        // Convert LeetCode's int[] representation into an Interval record.
+        private static Interval from(int[] values) {
+            return new Interval(values[0], values[1]);
+        }
+    }
+
+    // Sort by start ascending, then end descending.
+    // For equal starts, the longer interval must come first.
+    private static final Comparator<Interval> BY_START_ASC_END_DESC =
+        Comparator.comparingInt(Interval::start)
+                  .thenComparing(
+                      Comparator.comparingInt(Interval::end).reversed()
+                  );
+
+    // Sort by end descending, then start ascending.
+    // For equal ends, the interval with the smaller start comes first.
+    private static final Comparator<Interval> BY_END_DESC_START_ASC =
+        Comparator.comparingInt(Interval::end)
+                  .reversed()
+                  .thenComparingInt(Interval::start);
+
+    // Convert int[][] into a collection of immutable Interval records.
+    private static List<Interval> toIntervalList(int[][] intervals) {
+        List<Interval> result = new ArrayList<>(intervals.length);
+
+        for (int[] values : intervals) {
+            result.add(Interval.from(values));
+        }
+
+        return result;
+    }
+
+    // ================================================================
+    // APPROACH 1: BRUTE FORCE (NESTED LOOPS)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Directly apply the definition of a covered interval.
+     *
+     * An interval current is covered if there exists at least one OTHER
+     * interval covering it.
+     *
+     * For every interval:
+     * 1. Compare it with every other interval.
+     * 2. Check whether another interval starts before or at its start.
+     * 3. Check whether that interval ends after or at its end.
+     * 4. If both conditions hold, the current interval is covered.
+     * 5. Otherwise, it remains.
+     *
+     * Coverage condition:
+     *
+     * other.start() <= current.start()
+     * AND
+     * other.end() >= current.end()
+     *
+     * Example:
+     *
+     * intervals = [[1,4],[3,6],[2,8]]
+     *
+     * Check [1,4]:
+     *
+     * Compare with [3,6]:
+     * 3 <= 1? No.
+     * Not covered.
+     *
+     * Compare with [2,8]:
+     * 2 <= 1? No.
+     * Not covered.
+     *
+     * Therefore, [1,4] remains.
+     *
+     * Check [3,6]:
+     *
+     * Compare with [1,4]:
+     * 1 <= 3? Yes.
+     * 4 >= 6? No.
+     *
+     * Compare with [2,8]:
+     * 2 <= 3? Yes.
+     * 8 >= 6? Yes.
+     *
+     * Therefore, [3,6] is covered.
+     *
+     * Check [2,8]:
+     *
+     * Compare with [1,4]:
+     * 1 <= 2? Yes.
+     * 4 >= 8? No.
+     *
+     * Compare with [3,6]:
+     * 3 <= 2? No.
+     *
+     * Therefore, [2,8] remains.
+     *
+     * Result = 2.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of intervals.
+     *
+     * Outer loop:
+     * Visits all N intervals.
+     * O(N).
+     *
+     * Inner loop:
+     * For every interval, checks up to N-1 other intervals.
+     * O(N).
+     *
+     * Total:
+     * O(N * N) = O(N^2).
+     *
+     * Space Complexity:
+     * O(1) auxiliary space.
+     * We only maintain a boolean and a counter.
+     *
+     * When to use:
+     * - Best for understanding the definition of coverage.
+     * - Useful as a baseline solution.
+     * - Reasonable for very small inputs.
+     *
+     * Disadvantage:
+     * Every interval is compared with almost every other interval.
+     * We can avoid these repeated comparisons by sorting.
+     */
+    public int removeCoveredIntervalsBruteForce(int[][] intervals) {
+        int remainingIntervals = 0;
+
+        for (int currentIndex = 0;
+             currentIndex < intervals.length;
+             currentIndex++) {
+
+            Interval current = Interval.from(intervals[currentIndex]);
+
+            boolean isCovered = false;
+
+            // Search for another interval that completely covers current.
+            for (int otherIndex = 0;
+                 otherIndex < intervals.length;
+                 otherIndex++) {
+
+                // An interval cannot cover itself.
+                if (currentIndex == otherIndex) {
+                    continue;
+                }
+
+                Interval other = Interval.from(intervals[otherIndex]);
+
+                // Coverage requires:
+                // other.start <= current.start
+                // AND other.end >= current.end.
+                if (other.start() <= current.start() &&
+                    other.end() >= current.end()) {
+
+                    isCovered = true;
+                    break;
+                }
+            }
+
+            // Count only intervals that are not covered by another interval.
+            if (!isCovered) {
+                remainingIntervals++;
+            }
+        }
+
+        return remainingIntervals;
+    }
+
+    // ================================================================
+    // APPROACH 2: SORTING + GREEDY + MAXIMUM END
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of comparing every interval with every other interval,
+     * sort them strategically.
+     *
+     * Sort using:
+     *
+     * Comparator.comparingInt(Interval::start)
+     *           .thenComparing(
+     *               Comparator.comparingInt(Interval::end).reversed()
+     *           )
+     *
+     * Sorting order:
+     * 1. Start ascending.
+     * 2. If starts are equal, end descending.
+     *
+     * WHY THIS SORTING ORDER?
+     *
+     * Consider:
+     * [[1,4],[1,8],[2,6]]
+     *
+     * Sorting only by start would not guarantee which interval comes
+     * first when starts are equal.
+     *
+     * We need the longer interval to appear first.
+     *
+     * After sorting:
+     * [[1,8],[1,4],[2,6]]
+     *
+     * Now [1,8] is guaranteed to appear before both intervals it covers.
+     *
+     * KEY OBSERVATION:
+     *
+     * Once sorted by start ascending and end descending:
+     *
+     * Any interval that can cover the current interval must appear
+     * before it.
+     *
+     * Why?
+     *
+     * A covering interval must satisfy:
+     * covering.start <= current.start
+     *
+     * If the starts are different:
+     * The covering interval has a smaller start and therefore appears first.
+     *
+     * If the starts are equal:
+     * The covering interval has a larger end and therefore appears first
+     * because we sorted ends in descending order.
+     *
+     * Therefore, we only need to check whether a PREVIOUS interval
+     * has an end greater than or equal to the current interval's end.
+     *
+     * Maintain:
+     *
+     * maximumEndSeen = maximum ending coordinate among all previous intervals.
+     *
+     * For each current interval:
+     *
+     * Case 1:
+     * current.end <= maximumEndSeen
+     *
+     * A previous interval starts before or at current.start and ends
+     * after or at current.end.
+     *
+     * Therefore, current is covered.
+     *
+     * Case 2:
+     * current.end > maximumEndSeen
+     *
+     * No previous interval can cover current.
+     * Also, no future interval can cover current because future intervals
+     * start later.
+     *
+     * Therefore, current is not covered.
+     * Count it and update maximumEndSeen.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * Input:
+     * [[1,4],[3,6],[2,8]]
+     *
+     * After sorting:
+     * [[1,4],[2,8],[3,6]]
+     *
+     * Initially:
+     * maximumEndSeen = Integer.MIN_VALUE
+     * remainingIntervals = 0
+     *
+     * ITERATION 1:
+     * current = [1,4]
+     *
+     * 4 > Integer.MIN_VALUE.
+     *
+     * No previous interval can cover it.
+     * Count it.
+     *
+     * remainingIntervals = 1
+     * maximumEndSeen = 4
+     *
+     * ITERATION 2:
+     * current = [2,8]
+     *
+     * 8 > 4.
+     *
+     * No previous interval can cover it.
+     * Count it.
+     *
+     * remainingIntervals = 2
+     * maximumEndSeen = 8
+     *
+     * ITERATION 3:
+     * current = [3,6]
+     *
+     * 6 <= 8.
+     *
+     * A previous interval starts at 2 and ends at 8.
+     * Therefore, [2,8] covers [3,6].
+     *
+     * Do not count it.
+     *
+     * maximumEndSeen remains 8.
+     *
+     * Final result = 2.
+     *
+     * IMPORTANT: WHY DO WE NEED maximumEndSeen INSTEAD OF PREVIOUS END?
+     *
+     * Consider:
+     * [[1,10],[2,3],[4,5]]
+     *
+     * After sorting:
+     * [[1,10],[2,3],[4,5]]
+     *
+     * [1,10] covers both [2,3] and [4,5].
+     *
+     * Suppose we compare only with the immediately previous interval:
+     *
+     * [1,10] -> keep.
+     * [2,3]  -> covered by [1,10].
+     * [4,5]  -> previous end = 3.
+     *
+     * 5 > 3, so we would incorrectly keep [4,5].
+     *
+     * But [1,10] still covers [4,5].
+     *
+     * Therefore, we must remember the maximum end across ALL previous
+     * intervals, not just the immediately previous interval.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of intervals.
+     *
+     * 1. Converting input into records:
+     *    O(N).
+     *
+     * 2. Sorting:
+     *    O(N log N).
+     *
+     * 3. Greedy scan:
+     *    Every interval is visited exactly once.
+     *    O(N).
+     *
+     * Overall:
+     * O(N + N log N + N) = O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for storing the copied interval records.
+     * Java's list sorting may also use temporary sorting space.
+     *
+     * Auxiliary space: O(N).
+     *
+     * When to use:
+     * - BEST GENERAL-PURPOSE APPROACH.
+     * - When you want a simple and efficient solution.
+     * - When intervals are initially unordered.
+     * - When you want to preserve the caller's original array.
+     *
+     * This is the recommended approach for LeetCode 1288.
+     */
+    public int removeCoveredIntervalsGreedy(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        // Convert the input into records so that we do not mutate the
+        // caller's original array.
+        List<Interval> sortedIntervals = toIntervalList(intervals);
+
+        // Start ascending and end descending.
+        // Longer intervals with the same start appear before shorter ones.
+        sortedIntervals.sort(BY_START_ASC_END_DESC);
+
+        int remainingIntervals = 0;
+
+        // Maximum end coordinate among all previously processed intervals.
+        int maximumEndSeen = Integer.MIN_VALUE;
+
+        for (Interval current : sortedIntervals) {
+
+            if (current.end() <= maximumEndSeen) {
+                // A previous interval has:
+                // start <= current.start (guaranteed by sorting)
+                // end >= current.end (guaranteed by maximumEndSeen).
+                //
+                // Therefore, current is covered.
+                continue;
+            }
+
+            // No previous interval can cover current.
+            // No future interval can cover it either because future starts
+            // are greater than or equal to current.start.
+            remainingIntervals++;
+
+            // Update the maximum ending coordinate.
+            maximumEndSeen = current.end();
+        }
+
+        return remainingIntervals;
+    }
+
+    // ================================================================
+    // APPROACH 3: SORTING + GREEDY + MINIMUM START
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This is an alternative sorting strategy.
+     *
+     * Instead of sorting by start ascending and maintaining maximumEndSeen,
+     * sort by:
+     *
+     * 1. End descending.
+     * 2. Start ascending.
+     *
+     * Comparator:
+     *
+     * Comparator.comparingInt(Interval::end).reversed()
+     *           .thenComparingInt(Interval::start)
+     *
+     * WHY THIS SORTING ORDER?
+     *
+     * After sorting, every previously processed interval has an end
+     * greater than or equal to the current interval's end.
+     *
+     * Therefore, to determine whether a previous interval covers current,
+     * we only need to check its start coordinate.
+     *
+     * Maintain:
+     *
+     * minimumStartSeen = smallest starting coordinate among previous intervals.
+     *
+     * For every current interval:
+     *
+     * Case 1:
+     * current.start >= minimumStartSeen
+     *
+     * A previous interval has:
+     * start <= current.start
+     * end >= current.end (guaranteed by sorting).
+     *
+     * Therefore, current is covered.
+     *
+     * Case 2:
+     * current.start < minimumStartSeen
+     *
+     * No previous interval starts early enough to cover current.
+     *
+     * Also, no future interval can cover current because future intervals
+     * have smaller or equal ends, while a covering interval needs an end
+     * greater than or equal to current.end.
+     *
+     * Therefore, current is not covered.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * Input:
+     * [[1,4],[3,6],[2,8]]
+     *
+     * Sort by end descending, then start ascending:
+     * [[2,8],[3,6],[1,4]]
+     *
+     * Initially:
+     * minimumStartSeen = Integer.MAX_VALUE
+     * remainingIntervals = 0
+     *
+     * ITERATION 1:
+     * current = [2,8]
+     *
+     * 2 < Integer.MAX_VALUE.
+     *
+     * Not covered.
+     * Count it.
+     *
+     * remainingIntervals = 1
+     * minimumStartSeen = 2
+     *
+     * ITERATION 2:
+     * current = [3,6]
+     *
+     * 3 >= 2.
+     *
+     * A previous interval starts at 2 and ends at 8.
+     * Therefore, [2,8] covers [3,6].
+     *
+     * Do not count it.
+     *
+     * ITERATION 3:
+     * current = [1,4]
+     *
+     * 1 < 2.
+     *
+     * No previous interval starts early enough to cover [1,4].
+     * Count it.
+     *
+     * remainingIntervals = 2
+     * minimumStartSeen = 1
+     *
+     * Final result = 2.
+     *
+     * WHY DO WE NEED minimumStartSeen INSTEAD OF PREVIOUS START?
+     *
+     * Consider:
+     * [[1,10],[3,8],[2,6]]
+     *
+     * Sorting by end descending:
+     * [[1,10],[3,8],[2,6]]
+     *
+     * [1,10] covers both [3,8] and [2,6].
+     *
+     * If we only compared the current interval with the immediately
+     * previous interval, [2,6] would appear not covered by [3,8].
+     *
+     * But [1,10] still covers it.
+     *
+     * Therefore, track the minimum start among ALL previous intervals.
+     *
+     * Time Complexity:
+     *
+     * 1. Converting intervals: O(N).
+     * 2. Sorting: O(N log N).
+     * 3. Single scan: O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for the copied records.
+     *
+     * When to use:
+     * - Alternative to sorting by start ascending.
+     * - Useful for recognizing that sorting by either boundary can
+     *   simplify a containment problem.
+     * - Helps build flexibility with sorting + greedy patterns.
+     *
+     * This approach is equally efficient, but the maximum-end approach
+     * is generally easier to remember and explain.
+     */
+    public int removeCoveredIntervalsByEnd(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        List<Interval> sortedIntervals = toIntervalList(intervals);
+
+        // End descending ensures previously processed intervals have
+        // an end >= current.end.
+        // Start ascending breaks ties by placing the widest interval first.
+        sortedIntervals.sort(BY_END_DESC_START_ASC);
+
+        int remainingIntervals = 0;
+
+        // Smallest starting coordinate among previously processed intervals.
+        int minimumStartSeen = Integer.MAX_VALUE;
+
+        for (Interval current : sortedIntervals) {
+
+            if (current.start() >= minimumStartSeen) {
+                // A previous interval has:
+                // start <= current.start (from minimumStartSeen)
+                // end >= current.end (guaranteed by sorting).
+                //
+                // Therefore, current is covered.
+                continue;
+            }
+
+            // No previous interval can cover current.
+            // Future intervals have smaller ends, so they cannot cover it.
+            remainingIntervals++;
+
+            // Keep track of the smallest starting coordinate seen so far.
+            minimumStartSeen = current.start();
+        }
+
+        return remainingIntervals;
+    }
+
+    // ================================================================
+    // APPROACH 4: SORTING + IN-PLACE ARRAY MODIFICATION
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This uses the same optimal greedy algorithm as Approach 2.
+     *
+     * The difference is that we sort the original int[][] directly,
+     * rather than converting it into a separate List of records.
+     *
+     * Sorting:
+     * 1. Start ascending.
+     * 2. End descending.
+     *
+     * Maintain maximumEndSeen.
+     *
+     * If current.end <= maximumEndSeen:
+     *    Current interval is covered.
+     *
+     * Otherwise:
+     *    Current interval is not covered.
+     *    Increment the answer and update maximumEndSeen.
+     *
+     * Example:
+     * Input: [[1,4],[3,6],[2,8]]
+     *
+     * After sorting:
+     * [[1,4],[2,8],[3,6]]
+     *
+     * [1,4] -> Keep.
+     * [2,8] -> Keep because 8 > 4.
+     * [3,6] -> Remove because 6 <= 8.
+     *
+     * Answer = 2.
+     *
+     * Time Complexity:
+     * Sorting: O(N log N).
+     * Greedy scan: O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(log N) auxiliary space for object-array sorting in typical Java
+     * implementations, although exact temporary memory can depend on
+     * the sorting implementation.
+     *
+     * When to use:
+     * - When modifying the input is acceptable.
+     * - When you want to avoid allocating an additional List of records.
+     *
+     * Disadvantage:
+     * It mutates the caller's input array.
+     *
+     * The record-based approach is preferred for cleaner encapsulation
+     * and avoiding mutation.
+     */
+    public int removeCoveredIntervalsInPlace(int[][] intervals) {
+        if (intervals.length == 0) {
+            return 0;
+        }
+
+        // Sort directly by start ascending and end descending.
+        // This modifies the original input array.
+        java.util.Arrays.sort(
+            intervals,
+            Comparator.<int[]>comparingInt(interval -> interval[0])
+                      .thenComparing(
+                          Comparator.comparingInt(
+                              (int[] interval) -> interval[1]
+                          ).reversed()
+                      )
+        );
+
+        int remainingIntervals = 0;
+        int maximumEndSeen = Integer.MIN_VALUE;
+
+        for (int[] current : intervals) {
+
+            int currentEnd = current[1];
+
+            if (currentEnd > maximumEndSeen) {
+                // No previous interval covers current.
+                remainingIntervals++;
+                maximumEndSeen = currentEnd;
+            }
+
+            // Otherwise currentEnd <= maximumEndSeen.
+            // The current interval is covered.
+        }
+
+        return remainingIntervals;
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * Use Sorting + Greedy + Maximum End.
+     *
+     * It reduces the nested-loop O(N^2) solution to O(N log N).
+     *
+     * The original input is not modified.
+     */
+    public int removeCoveredIntervals(int[][] intervals) {
+        return removeCoveredIntervalsGreedy(intervals);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let N = number of intervals.
+     *
+     * +-------------------------------+---------------+----------------+
+     * | Approach                      | Time          | Auxiliary Space|
+     * +-------------------------------+---------------+----------------+
+     * | Brute Force                   | O(N^2)        | O(1)           |
+     * | Sort Start + Maximum End      | O(N log N)    | O(N)           |
+     * | Sort End + Minimum Start      | O(N log N)    | O(N)           |
+     * | In-Place Sorting + Greedy     | O(N log N)    | O(log N)*      |
+     * +-------------------------------+---------------+----------------+
+     *
+     * *In-place sorting space depends on the sorting implementation.
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BRUTE FORCE:
+     *    Use to understand interval coverage directly.
+     *    Every interval is checked against every other interval.
+     *    O(N^2) time.
+     *
+     * 2. SORT START ASCENDING + END DESCENDING:
+     *    BEST OVERALL APPROACH.
+     *    Maintain the maximum ending coordinate among previous intervals.
+     *    An interval is covered if its end <= maximumEndSeen.
+     *    O(N log N) time.
+     *
+     * 3. SORT END DESCENDING + START ASCENDING:
+     *    Equally efficient alternative.
+     *    Maintain the minimum starting coordinate among previous intervals.
+     *    An interval is covered if its start >= minimumStartSeen.
+     *    O(N log N) time.
+     *
+     * 4. IN-PLACE SORTING:
+     *    Same greedy algorithm, but modifies the original input.
+     *    Useful when avoiding an additional collection matters.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with the brute-force coverage condition:
+     *
+     * covering.start <= current.start
+     * AND
+     * covering.end >= current.end.
+     *
+     * Then recognize that sorting can eliminate the need to compare
+     * every interval against every other interval.
+     *
+     * Sort by start ascending and end descending.
+     *
+     * Explain the key observation:
+     *
+     * "After sorting, every interval that could cover the current interval
+     * must appear before it. Therefore, I only need to remember the maximum
+     * end coordinate among all previously processed intervals."
+     *
+     * This gives O(N log N) time.
+     *
+     * IMPORTANT: WHY END DESCENDING?
+     *
+     * Consider:
+     * [[1,3],[1,10]]
+     *
+     * The longer interval [1,10] must appear first.
+     * Otherwise, processing [1,3] first could incorrectly count it as
+     * not covered.
+     *
+     * Sorting by start ascending alone is not sufficient.
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Merge Intervals:
+     *    Sort start ascending + maintain current merged end.
+     *
+     * Remove Covered Intervals:
+     *    Sort start ascending/end descending + maintain maximum end.
+     *
+     * Non-overlapping Intervals:
+     *    Sort by end + greedy selection.
+     *
+     * Minimum Number of Arrows to Burst Balloons:
+     *    Sort by end + greedy interval selection.
+     *
+     * Meeting Rooms II:
+     *    Sort + Min Heap / Two Pointers.
+     *
+     * Employee Free Time:
+     *    K-Way Merge + Min Heap.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * Whenever a problem asks whether one interval is completely contained
+     * inside another, consider:
+     *
+     * 1. Sort by start ascending and end descending.
+     * 2. Track the maximum end encountered.
+     * 3. Use the previous maximum to detect containment.
+     *
+     * Sorting transforms a two-dimensional containment check into a
+     * single-dimensional comparison.
+     */
+}
+
+
+
+

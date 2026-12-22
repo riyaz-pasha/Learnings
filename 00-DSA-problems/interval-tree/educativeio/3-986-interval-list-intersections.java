@@ -708,3 +708,888 @@ class IntervalListIntersections {
         return intervals;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/*
+ * LeetCode 986: Interval List Intersections
+ *
+ * Given two sorted lists of non-overlapping intervals, return all intersections.
+ *
+ * Example:
+ * firstList  = [[0,2],[5,10],[13,23],[24,25]]
+ * secondList = [[1,5],[8,12],[15,24],[25,26]]
+ *
+ * Output:
+ * [[1,2],[5,5],[8,10],[15,23],[24,24],[25,25]]
+ *
+ * All intervals are closed intervals [start,end].
+ * Therefore, [1,5] and [5,8] intersect at [5,5].
+ *
+ * Intersection formula:
+ * start = max(first.start, second.start)
+ * end   = min(first.end, second.end)
+ *
+ * An intersection exists when start <= end.
+ *
+ * We use Java records to represent intervals, making the code more readable
+ * than repeatedly accessing interval[0] and interval[1].
+ *
+ * The original problem guarantees that both lists are already sorted and
+ * contain non-overlapping intervals. Therefore, the optimal solution does
+ * not require sorting or a Comparator.
+ */
+public class IntervalListIntersections {
+
+    // Immutable interval representation using a Java record (Java 16+).
+    private record Interval(int start, int end) {
+
+        // Convert LeetCode's int[] representation into an Interval record.
+        private static Interval from(int[] values) {
+            return new Interval(values[0], values[1]);
+        }
+    }
+
+    // Comparator used when we need to sort intervals.
+    // It is not required by the original problem because both input lists
+    // are already sorted. We use it in the optional unsorted-input approach.
+    private static final Comparator<Interval> BY_START =
+        Comparator.comparingInt(Interval::start)
+                  .thenComparingInt(Interval::end);
+
+    // Convert interval records into the int[][] format required by LeetCode.
+    private static int[][] toArray(List<Interval> intervals) {
+        int[][] result = new int[intervals.size()][2];
+
+        for (int index = 0; index < intervals.size(); index++) {
+            Interval interval = intervals.get(index);
+            result[index][0] = interval.start();
+            result[index][1] = interval.end();
+        }
+
+        return result;
+    }
+
+    // Convert int[][] into a collection of immutable Interval records.
+    private static List<Interval> toIntervalList(int[][] intervals) {
+        List<Interval> result = new ArrayList<>(intervals.length);
+
+        for (int[] values : intervals) {
+            result.add(Interval.from(values));
+        }
+
+        return result;
+    }
+
+    // Calculate the intersection of two intervals.
+    // Returns null when there is no intersection.
+    private static Interval getIntersection(Interval first, Interval second) {
+        int intersectionStart = Math.max(first.start(), second.start());
+        int intersectionEnd = Math.min(first.end(), second.end());
+
+        // <= because these are closed intervals.
+        if (intersectionStart <= intersectionEnd) {
+            return new Interval(intersectionStart, intersectionEnd);
+        }
+
+        return null;
+    }
+
+    // ================================================================
+    // APPROACH 1: BRUTE FORCE (NESTED LOOPS)
+    // ================================================================
+    /*
+     * Intuition:
+     * Compare every interval from firstList with every interval from secondList.
+     *
+     * For every pair:
+     * 1. Calculate max(start1,start2).
+     * 2. Calculate min(end1,end2).
+     * 3. If start <= end, add the intersection.
+     *
+     * Example:
+     * firstList  = [[0,2],[5,10]]
+     * secondList = [[1,5],[8,12]]
+     *
+     * Compare [0,2] with [1,5]:
+     * start = max(0,1) = 1
+     * end   = min(2,5) = 2
+     * 1 <= 2, so add [1,2].
+     *
+     * Compare [0,2] with [8,12]:
+     * start = max(0,8) = 8
+     * end   = min(2,12) = 2
+     * 8 > 2, so no intersection.
+     *
+     * Compare [5,10] with [1,5]:
+     * start = max(5,1) = 5
+     * end   = min(10,5) = 5
+     * 5 <= 5, so add [5,5].
+     *
+     * Compare [5,10] with [8,12]:
+     * start = max(5,8) = 8
+     * end   = min(10,12) = 10
+     * 8 <= 10, so add [8,10].
+     *
+     * Result: [[1,2],[5,5],[8,10]]
+     *
+     * Optimization using sorted input:
+     *
+     * If second.start > first.end, break the inner loop.
+     * All subsequent intervals in secondList start even later, so none
+     * of them can intersect the current first interval.
+     *
+     * If second.end < first.start, skip the current second interval.
+     * It finishes before the current first interval begins.
+     *
+     * Time Complexity:
+     * Let m = firstList.length and n = secondList.length.
+     *
+     * Outer loop executes at most m times.
+     * Inner loop executes at most n times for every outer iteration.
+     *
+     * Worst case: O(m * n).
+     *
+     * The early break and continue can reduce actual comparisons, but
+     * they do not improve the worst-case complexity.
+     *
+     * Space Complexity:
+     * O(k), where k is the number of intersections.
+     * The result collection stores k interval records.
+     * The final int[][] also stores k intervals.
+     *
+     * Auxiliary working space excluding the output: O(1).
+     *
+     * When to use:
+     * Useful as a baseline and for understanding the intersection formula.
+     * Avoid for large inputs because of the nested-loop comparisons.
+     */
+    public static int[][] intervalIntersectionBruteForce(
+        int[][] firstList,
+        int[][] secondList
+    ) {
+        List<Interval> intersections = new ArrayList<>();
+
+        for (int[] firstValues : firstList) {
+            Interval first = Interval.from(firstValues);
+
+            for (int[] secondValues : secondList) {
+                Interval second = Interval.from(secondValues);
+
+                // secondList is sorted by start.
+                // All subsequent intervals start even later, so none can
+                // intersect the current first interval.
+                if (second.start() > first.end()) {
+                    break;
+                }
+
+                // This second interval finishes before the first begins.
+                // Skip it and examine the next second interval.
+                if (second.end() < first.start()) {
+                    continue;
+                }
+
+                // The intervals overlap, so calculate their intersection.
+                intersections.add(getIntersection(first, second));
+            }
+        }
+
+        return toArray(intersections);
+    }
+
+    // ================================================================
+    // APPROACH 2: BINARY SEARCH + LINEAR SCAN
+    // ================================================================
+    /*
+     * Intuition:
+     * Use binary search to skip intervals that cannot possibly intersect
+     * the current query interval.
+     *
+     * This approach is useful when one list is significantly smaller
+     * than the other.
+     *
+     * Key observation:
+     * Within each list, intervals are sorted and non-overlapping.
+     * Therefore, their end coordinates are also sorted.
+     *
+     * Example:
+     * candidateList = [[1,3],[5,8],[10,15],[18,20]]
+     *
+     * End coordinates:
+     * 3, 8, 15, 20
+     *
+     * Query interval = [9,12].
+     *
+     * We need the first candidate whose end >= query.start (9).
+     *
+     * Binary search skips:
+     * [1,3] because 3 < 9.
+     * [5,8] because 8 < 9.
+     *
+     * The first possible candidate is [10,15].
+     *
+     * Since 10 <= 12, it intersects the query:
+     * Intersection = [10,12].
+     *
+     * The next candidate [18,20] starts after 12, so we stop scanning.
+     *
+     * Algorithm:
+     * 1. Use the smaller list as the query list.
+     * 2. Use binary search on the larger list to find the first interval
+     *    whose end >= query.start.
+     * 3. Scan forward while candidate.start <= query.end.
+     * 4. Calculate each intersection and add it to the result.
+     *
+     * BINARY SEARCH: LOWER BOUND ON END
+     *
+     * We want the FIRST interval whose end >= targetStart.
+     *
+     * Maintain an explicit answer variable:
+     * candidateIndex = intervals.length initially.
+     *
+     * When an interval satisfies end >= targetStart:
+     * - Record its index as the current answer.
+     * - Search the left half for an earlier valid interval.
+     *
+     * When end < targetStart:
+     * - Search the right half.
+     *
+     * The answer variable is returned instead of returning low or high.
+     *
+     * Why choose the smaller list for queries?
+     * Every query performs one binary search.
+     * Using the smaller list minimizes the number of binary searches.
+     *
+     * Time Complexity:
+     * Let:
+     * s = min(m,n), the smaller list size.
+     * l = max(m,n), the larger list size.
+     * k = number of intersections.
+     *
+     * Binary searches:
+     * s queries, each taking O(log l).
+     * Total: O(s log l).
+     *
+     * Linear scans:
+     * Every candidate examined by the scan produces an intersection.
+     * This is because binary search guarantees candidate.end >= query.start,
+     * and the scan guarantees candidate.start <= query.end.
+     *
+     * Therefore, total candidate scans across all queries = k.
+     *
+     * Overall: O(s log l + k).
+     *
+     * Space Complexity:
+     * O(k) for storing intersections.
+     * O(1) auxiliary working space, excluding the output.
+     *
+     * When to use:
+     * Useful when one list is much smaller than the other and relatively
+     * few intervals intersect.
+     *
+     * Example:
+     * m = 10 and n = 1,000,000.
+     *
+     * Instead of repeatedly scanning the entire larger list, we perform
+     * only 10 binary searches and scan the actual matching intervals.
+     *
+     * For similarly sized lists, the two-pointer approach is preferable.
+     */
+
+    // Find the FIRST interval whose end >= targetStart.
+    private static int findFirstCandidateByEnd(
+        int[][] intervals,
+        int targetStart
+    ) {
+        int left = 0;
+        int right = intervals.length - 1;
+
+        // Explicit answer variable.
+        // If no interval satisfies the condition, return intervals.length.
+        int candidateIndex = intervals.length;
+
+        // Binary search invariant:
+        // All indexes before left have end < targetStart.
+        // All valid answers are searched within [left,right].
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+
+            Interval candidate = Interval.from(intervals[middle]);
+
+            if (candidate.end() >= targetStart) {
+                // This interval is a valid candidate.
+                // Save it and search left for an earlier valid interval.
+                candidateIndex = middle;
+                right = middle - 1;
+            } else {
+                // This interval ends too early.
+                // Every interval before it also ends too early.
+                left = middle + 1;
+            }
+        }
+
+        // Return the explicitly maintained result, never low or high.
+        return candidateIndex;
+    }
+
+    public static int[][] intervalIntersectionBinarySearch(
+        int[][] firstList,
+        int[][] secondList
+    ) {
+        if (firstList.length == 0 || secondList.length == 0) {
+            return new int[0][];
+        }
+
+        int[][] queryList;
+        int[][] candidateList;
+
+        // Perform binary searches using the larger list.
+        // This minimizes the number of binary searches.
+        if (firstList.length <= secondList.length) {
+            queryList = firstList;
+            candidateList = secondList;
+        } else {
+            queryList = secondList;
+            candidateList = firstList;
+        }
+
+        List<Interval> intersections = new ArrayList<>();
+
+        for (int[] queryValues : queryList) {
+            Interval query = Interval.from(queryValues);
+
+            // Skip all candidate intervals ending before query.start.
+            int candidateIndex = findFirstCandidateByEnd(
+                candidateList,
+                query.start()
+            );
+
+            // Examine only intervals that could intersect this query.
+            while (candidateIndex < candidateList.length) {
+                Interval candidate = Interval.from(
+                    candidateList[candidateIndex]
+                );
+
+                // Candidate intervals are sorted by start.
+                // All subsequent intervals start even later.
+                if (candidate.start() > query.end()) {
+                    break;
+                }
+
+                // Binary search guarantees candidate.end >= query.start.
+                // The condition above guarantees candidate.start <= query.end.
+                // Therefore, an intersection definitely exists.
+                intersections.add(getIntersection(query, candidate));
+
+                candidateIndex++;
+            }
+        }
+
+        // Both lists are sorted and internally non-overlapping.
+        // Processing queries and candidates in sorted order preserves
+        // the sorted order of the resulting intersections.
+        return toArray(intersections);
+    }
+
+    // ================================================================
+    // APPROACH 3: TWO POINTERS (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     * Both lists are already sorted and internally non-overlapping.
+     * Therefore, we do not need to compare every possible pair.
+     *
+     * Maintain two pointers:
+     * firstIndex  -> current interval in firstList.
+     * secondIndex -> current interval in secondList.
+     *
+     * At every iteration:
+     * 1. Read the two current intervals.
+     * 2. Calculate their intersection.
+     * 3. Add it if one exists.
+     * 4. Advance the pointer belonging to the interval that ends first.
+     *
+     * Intersection formula:
+     * start = max(first.start, second.start)
+     * end   = min(first.end, second.end)
+     *
+     * If start <= end, add [start,end].
+     *
+     * MOST IMPORTANT OBSERVATION:
+     *
+     * Why advance the interval that ends first?
+     *
+     * Example:
+     * first  = [1,5]
+     * second = [3,8]
+     *
+     * Intersection = [3,5].
+     *
+     * The first interval ends at 5, while the second ends at 8.
+     *
+     * The first interval cannot intersect any future interval in secondList.
+     *
+     * Why?
+     * Every future interval in secondList starts after the current second
+     * interval ends because secondList is sorted and non-overlapping.
+     *
+     * The current second interval ends at 8.
+     * Therefore, every future interval starts after 8.
+     * But the first interval ends at 5.
+     *
+     * So the first interval can safely be discarded.
+     *
+     * The same reasoning applies when the second interval ends first.
+     *
+     * If both intervals have the same end, advance both pointers.
+     * Neither interval can intersect any future interval in the opposite list.
+     *
+     * EXAMPLE DRY RUN:
+     *
+     * firstList:
+     * [[0,2],[5,10],[13,23],[24,25]]
+     *
+     * secondList:
+     * [[1,5],[8,12],[15,24],[25,26]]
+     *
+     * Initially: firstIndex = 0, secondIndex = 0.
+     *
+     * ITERATION 1:
+     * first  = [0,2]
+     * second = [1,5]
+     *
+     * Intersection = [max(0,1), min(2,5)] = [1,2].
+     * Add [1,2].
+     *
+     * first.end < second.end, so advance firstIndex.
+     *
+     * ITERATION 2:
+     * first  = [5,10]
+     * second = [1,5]
+     *
+     * Intersection = [max(5,1), min(10,5)] = [5,5].
+     * Add [5,5].
+     *
+     * second.end < first.end, so advance secondIndex.
+     *
+     * ITERATION 3:
+     * first  = [5,10]
+     * second = [8,12]
+     *
+     * Intersection = [max(5,8), min(10,12)] = [8,10].
+     * Add [8,10].
+     *
+     * first.end < second.end, so advance firstIndex.
+     *
+     * ITERATION 4:
+     * first  = [13,23]
+     * second = [8,12]
+     *
+     * Intersection start = 13.
+     * Intersection end = 12.
+     * No intersection because 13 > 12.
+     *
+     * second.end < first.end, so advance secondIndex.
+     *
+     * ITERATION 5:
+     * first  = [13,23]
+     * second = [15,24]
+     *
+     * Intersection = [max(13,15), min(23,24)] = [15,23].
+     * Add [15,23].
+     *
+     * first.end < second.end, so advance firstIndex.
+     *
+     * ITERATION 6:
+     * first  = [24,25]
+     * second = [15,24]
+     *
+     * Intersection = [max(24,15), min(25,24)] = [24,24].
+     * Add [24,24].
+     *
+     * second.end < first.end, so advance secondIndex.
+     *
+     * ITERATION 7:
+     * first  = [24,25]
+     * second = [25,26]
+     *
+     * Intersection = [max(24,25), min(25,26)] = [25,25].
+     * Add [25,25].
+     *
+     * first.end < second.end, so advance firstIndex.
+     *
+     * firstList is exhausted. Stop.
+     *
+     * Final result:
+     * [[1,2],[5,5],[8,10],[15,23],[24,24],[25,25]]
+     *
+     * Time Complexity:
+     * Let m = firstList.length and n = secondList.length.
+     *
+     * Every iteration advances at least one pointer.
+     * firstIndex can advance at most m times.
+     * secondIndex can advance at most n times.
+     *
+     * Therefore, the maximum number of iterations is m + n.
+     *
+     * Every iteration performs O(1) work:
+     * - Read two intervals.
+     * - Calculate max and min.
+     * - Check for intersection.
+     * - Advance one or both pointers.
+     *
+     * Overall: O(m + n).
+     *
+     * Space Complexity:
+     * O(k) for storing the k intersections.
+     * O(1) auxiliary working space, excluding the output.
+     *
+     * When to use:
+     * BEST APPROACH for LeetCode 986.
+     * It directly uses the sorted and non-overlapping properties of the inputs.
+     * No sorting or binary search is required.
+     */
+    public static int[][] intervalIntersectionTwoPointers(
+        int[][] firstList,
+        int[][] secondList
+    ) {
+        List<Interval> intersections = new ArrayList<>();
+
+        int firstIndex = 0;
+        int secondIndex = 0;
+
+        // Continue until either list is exhausted.
+        while (firstIndex < firstList.length &&
+               secondIndex < secondList.length) {
+
+            Interval first = Interval.from(firstList[firstIndex]);
+            Interval second = Interval.from(secondList[secondIndex]);
+
+            // Calculate the possible intersection.
+            int intersectionStart = Math.max(
+                first.start(),
+                second.start()
+            );
+
+            int intersectionEnd = Math.min(
+                first.end(),
+                second.end()
+            );
+
+            // Add the intersection when start <= end.
+            // Equality is valid because intervals are closed.
+            if (intersectionStart <= intersectionEnd) {
+                intersections.add(
+                    new Interval(intersectionStart, intersectionEnd)
+                );
+            }
+
+            // Discard the interval that ends first.
+            // It cannot intersect any future interval in the opposite list.
+            if (first.end() < second.end()) {
+                firstIndex++;
+            } else if (first.end() > second.end()) {
+                secondIndex++;
+            } else {
+                // Both intervals end at the same coordinate.
+                // Neither can intersect a future interval in the other list.
+                firstIndex++;
+                secondIndex++;
+            }
+        }
+
+        return toArray(intersections);
+    }
+
+    // ================================================================
+    // APPROACH 4: SORTING + TWO POINTERS (UNSORTED INPUT VARIANT)
+    // ================================================================
+    /*
+     * Intuition:
+     * The original problem guarantees sorted inputs.
+     * But suppose the input intervals are not sorted.
+     *
+     * We can:
+     * 1. Convert both inputs into collections of Interval records.
+     * 2. Sort both collections by start coordinate using Comparator.
+     * 3. Apply the same two-pointer algorithm.
+     *
+     * Comparator:
+     * Comparator.comparingInt(Interval::start)
+     *           .thenComparingInt(Interval::end)
+     *
+     * We sort by start first and end second.
+     *
+     * IMPORTANT:
+     * This variant still assumes that intervals within each individual
+     * input list are non-overlapping. Only their ordering is arbitrary.
+     *
+     * If intervals within a list can overlap, they must first be merged
+     * within their respective lists before applying this algorithm.
+     *
+     * Example:
+     * firstList  = [[13,23],[0,2],[5,10]]
+     * secondList = [[8,12],[1,5],[15,24]]
+     *
+     * After sorting:
+     * firstList  = [[0,2],[5,10],[13,23]]
+     * secondList = [[1,5],[8,12],[15,24]]
+     *
+     * Now apply the standard two-pointer algorithm.
+     *
+     * Time Complexity:
+     * Sorting firstList: O(m log m).
+     * Sorting secondList: O(n log n).
+     * Two-pointer traversal: O(m+n).
+     *
+     * Overall: O(m log m + n log n).
+     *
+     * Space Complexity:
+     * O(m+n) for the copied sorted collections.
+     * O(k) for the intersection results.
+     *
+     * When to use:
+     * When the input lists are not sorted but intervals within each list
+     * are still non-overlapping.
+     *
+     * Do not use this for the original LeetCode problem.
+     * Its inputs are already sorted, so this extra sorting is unnecessary.
+     */
+    public static int[][] intervalIntersectionAfterSorting(
+        int[][] firstList,
+        int[][] secondList
+    ) {
+        if (firstList.length == 0 || secondList.length == 0) {
+            return new int[0][];
+        }
+
+        // Create independent collections so caller-owned arrays are not modified.
+        List<Interval> sortedFirst = toIntervalList(firstList);
+        List<Interval> sortedSecond = toIntervalList(secondList);
+
+        // Sort by start, then by end using a method-reference-based Comparator.
+        sortedFirst.sort(BY_START);
+        sortedSecond.sort(BY_START);
+
+        List<Interval> intersections = new ArrayList<>();
+
+        int firstIndex = 0;
+        int secondIndex = 0;
+
+        // Once sorted, the same two-pointer logic applies.
+        while (firstIndex < sortedFirst.size() &&
+               secondIndex < sortedSecond.size()) {
+
+            Interval first = sortedFirst.get(firstIndex);
+            Interval second = sortedSecond.get(secondIndex);
+
+            int intersectionStart = Math.max(
+                first.start(),
+                second.start()
+            );
+
+            int intersectionEnd = Math.min(
+                first.end(),
+                second.end()
+            );
+
+            if (intersectionStart <= intersectionEnd) {
+                intersections.add(
+                    new Interval(intersectionStart, intersectionEnd)
+                );
+            }
+
+            // Advance the interval that ends first.
+            if (first.end() < second.end()) {
+                firstIndex++;
+            } else if (first.end() > second.end()) {
+                secondIndex++;
+            } else {
+                firstIndex++;
+                secondIndex++;
+            }
+        }
+
+        return toArray(intersections);
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * Use the optimal two-pointer approach.
+     *
+     * No sorting is required.
+     * No Comparator is required.
+     * Both input lists are already sorted and non-overlapping.
+     */
+    public int[][] intervalIntersection(
+        int[][] firstList,
+        int[][] secondList
+    ) {
+        return intervalIntersectionTwoPointers(firstList, secondList);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * m = firstList.length
+     * n = secondList.length
+     * s = min(m,n)
+     * l = max(m,n)
+     * k = number of intersections.
+     *
+     * +---------------------------+---------------------------+
+     * | Approach                  | Time Complexity            |
+     * +---------------------------+---------------------------+
+     * | Brute Force               | O(m * n)                   |
+     * | Binary Search             | O(s log l + k)             |
+     * | Two Pointers               | O(m + n)                   |
+     * | Sorting + Two Pointers    | O(m log m + n log n)       |
+     * +---------------------------+---------------------------+
+     *
+     * Auxiliary space excluding output:
+     *
+     * Brute Force:            O(1)
+     * Binary Search:          O(1)
+     * Two Pointers:           O(1)
+     * Sorting + Two Pointers: O(m+n)
+     *
+     * All approaches require O(k) space for the resulting intersections.
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BRUTE FORCE:
+     *    Use for understanding the problem and deriving the intersection formula.
+     *    Not suitable for large inputs because it can perform O(m*n) comparisons.
+     *
+     * 2. BINARY SEARCH:
+     *    Useful when one list is substantially smaller than the other.
+     *    It skips irrelevant intervals in the larger list.
+     *    Its performance is O(s log l + k).
+     *
+     * 3. TWO POINTERS:
+     *    BEST OVERALL APPROACH.
+     *    Both lists are already sorted and non-overlapping.
+     *    Every interval is processed at most once.
+     *    Guarantees O(m+n) time and O(1) auxiliary space.
+     *
+     * 4. SORTING + TWO POINTERS:
+     *    Useful when input lists are not sorted.
+     *    Sorting adds O(m log m + n log n) time.
+     *    Unnecessary for the actual LeetCode problem.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * Start with the brute-force intersection formula.
+     * Recognize that both lists are sorted and non-overlapping.
+     * Explain why the interval ending first can safely be discarded.
+     * Derive the two-pointer solution.
+     *
+     * KEY PATTERN:
+     *
+     * Two sorted lists + process current elements + advance the pointer
+     * whose current interval ends earlier.
+     *
+     * CONNECTION TO MERGE INTERVALS:
+     *
+     * Merge Intervals:
+     * - Input intervals are unordered.
+     * - Sort by start using Comparator.comparingInt(Interval::start).
+     * - Merge overlapping intervals.
+     * - Complexity: O(n log n).
+     *
+     * Interval List Intersections:
+     * - Both input lists are already sorted.
+     * - No sorting is necessary.
+     * - Use two pointers to find intersections.
+     * - Complexity: O(m+n).
+     *
+     * IMPORTANT BINARY SEARCH TEMPLATE:
+     *
+     * Always maintain an explicit answer variable when searching for
+     * a boundary or a candidate index.
+     *
+     * Example:
+     * int answer = intervals.length;
+     *
+     * When a valid candidate is found:
+     *     answer = middle;
+     *
+     * Continue searching for a better candidate.
+     *
+     * Return answer, not low or high.
+     */
+}

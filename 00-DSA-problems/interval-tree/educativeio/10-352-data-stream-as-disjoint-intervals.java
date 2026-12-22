@@ -934,6 +934,70 @@ class SummaryRangesInterviewPrep {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * ============================================================
  *                SUMMARY RANGES (ALL APPROACHES)
@@ -1219,3 +1283,1327 @@ class SummaryRangesArray {
         return res.toArray(new int[res.size()][]);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/*
+ * LeetCode 352: Data Stream as Disjoint Intervals
+ *
+ * Design a data structure that continuously receives integers and maintains
+ * a sorted collection of disjoint intervals representing all numbers seen.
+ *
+ * Operations:
+ *
+ * SummaryRanges():
+ *     Initialize an empty data stream.
+ *
+ * addNum(value):
+ *     Add a number to the stream.
+ *
+ * getIntervals():
+ *     Return all numbers seen so far as sorted, non-overlapping intervals.
+ *
+ * Example:
+ *
+ * addNum(1)
+ * getIntervals() -> [[1,1]]
+ *
+ * addNum(3)
+ * getIntervals() -> [[1,1],[3,3]]
+ *
+ * addNum(7)
+ * getIntervals() -> [[1,1],[3,3],[7,7]]
+ *
+ * addNum(2)
+ * getIntervals() -> [[1,3],[7,7]]
+ *
+ * addNum(6)
+ * getIntervals() -> [[1,3],[6,7]]
+ *
+ * Important observations:
+ *
+ * 1. Duplicate numbers must not create duplicate intervals.
+ * 2. Consecutive numbers must be merged.
+ * 3. Adding a number can:
+ *    - Create a completely new interval.
+ *    - Extend an existing interval on the left.
+ *    - Extend an existing interval on the right.
+ *    - Merge two existing intervals into one.
+ *    - Do nothing if the number already exists.
+ *
+ * Example of merging two intervals:
+ *
+ * Existing intervals: [[1,3],[5,8]]
+ * Add: 4
+ *
+ * 4 is adjacent to both intervals.
+ * Result: [[1,8]]
+ *
+ * Constraints:
+ * 0 <= value <= 10^4
+ * At most 3 * 10^4 calls to addNum() and getIntervals().
+ * At most 100 calls to getIntervals().
+ *
+ * We use Java records for immutable interval representations and
+ * Comparator.comparingInt() with method references.
+ */
+class SummaryRanges {
+
+    private static final int MAX_VALUE = 10_000;
+
+    // Immutable representation of an interval (Java 16+).
+    private record Interval(int start, int end) {}
+
+    // Sort intervals by start, then by end.
+    private static final Comparator<Interval> INTERVAL_ORDER =
+        Comparator.comparingInt(Interval::start)
+                  .thenComparingInt(Interval::end);
+
+    // Convert a collection of interval records into LeetCode's int[][] format.
+    private static int[][] toArray(List<Interval> intervals) {
+        int[][] result = new int[intervals.size()][2];
+
+        for (int index = 0; index < intervals.size(); index++) {
+            Interval interval = intervals.get(index);
+            result[index][0] = interval.start();
+            result[index][1] = interval.end();
+        }
+
+        return result;
+    }
+
+    // ================================================================
+    // APPROACH 1: BOOLEAN ARRAY / PRESENCE MARKING
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * The problem guarantees:
+     * 0 <= value <= 10000.
+     *
+     * Therefore, we can represent every possible number using a boolean array.
+     *
+     * present[value] = true means the number has been added.
+     *
+     * addNum(value):
+     *     Simply mark the value as present.
+     *
+     * getIntervals():
+     *     Scan the boolean array and group consecutive true values.
+     *
+     * Example:
+     *
+     * addNum(1), addNum(3), addNum(7), addNum(2), addNum(6)
+     *
+     * Boolean representation:
+     *
+     * Value:    0 1 2 3 4 5 6 7
+     * Present:  0 1 1 1 0 0 1 1
+     *
+     * Scan:
+     * 1,2,3 -> [1,3]
+     * 4,5   -> absent
+     * 6,7   -> [6,7]
+     *
+     * Result:
+     * [[1,3],[6,7]]
+     *
+     * Why is this approach efficient?
+     *
+     * Adding a number does not require finding its position in a collection.
+     * We directly access its array index.
+     *
+     * getIntervals() performs a single scan and groups consecutive values.
+     *
+     * Time Complexity:
+     *
+     * addNum(value):
+     *     Direct array access.
+     *     O(1).
+     *
+     * getIntervals():
+     *     Scan at most MAX_VALUE + 1 positions.
+     *     O(U), where U = maximum possible value.
+     *
+     * Space Complexity:
+     *     O(U) for the boolean array.
+     *
+     * Since U = 10000 is fixed, space is effectively O(1).
+     *
+     * When to use:
+     * - When the value range is small and bounded.
+     * - When addNum() is called frequently.
+     * - When getIntervals() is called relatively infrequently.
+     *
+     * Advantage:
+     * Extremely fast insertion: O(1).
+     *
+     * Disadvantage:
+     * Every getIntervals() call scans the coordinate range even when
+     * very few numbers have been inserted.
+     */
+    static class BooleanArrayApproach {
+
+        private final boolean[] present = new boolean[MAX_VALUE + 1];
+
+        // Highest value inserted so far. Avoid scanning unused array positions.
+        private int maximumValueSeen = -1;
+
+        public void addNum(int value) {
+            // Duplicate insertion has no effect.
+            present[value] = true;
+
+            maximumValueSeen = Math.max(maximumValueSeen, value);
+        }
+
+        public int[][] getIntervals() {
+            List<Interval> intervals = new ArrayList<>();
+
+            int currentValue = 0;
+
+            while (currentValue <= maximumValueSeen) {
+
+                // Skip values that have not been inserted.
+                if (!present[currentValue]) {
+                    currentValue++;
+                    continue;
+                }
+
+                // Beginning of a consecutive group.
+                int intervalStart = currentValue;
+
+                // Consume all consecutive present values.
+                while (currentValue <= maximumValueSeen &&
+                       present[currentValue]) {
+                    currentValue++;
+                }
+
+                // currentValue is now the first absent value.
+                // Therefore, the previous value was the interval's end.
+                int intervalEnd = currentValue - 1;
+
+                intervals.add(new Interval(intervalStart, intervalEnd));
+            }
+
+            return toArray(intervals);
+        }
+    }
+
+    // ================================================================
+    // APPROACH 2: TREE SET + SCANNING
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of a boolean array, maintain all inserted numbers in a TreeSet.
+     *
+     * TreeSet:
+     * - Automatically keeps elements sorted.
+     * - Automatically removes duplicates.
+     * - Supports O(log N) insertion.
+     *
+     * addNum(value):
+     *     Insert the number into the TreeSet.
+     *
+     * getIntervals():
+     *     Iterate through the sorted numbers.
+     *     Group consecutive numbers into intervals.
+     *
+     * Example:
+     *
+     * Insert:
+     * 1, 3, 7, 2, 6
+     *
+     * TreeSet:
+     * [1,2,3,6,7]
+     *
+     * Iterate:
+     *
+     * 1 -> Start interval [1,1].
+     * 2 -> Consecutive, extend to [1,2].
+     * 3 -> Consecutive, extend to [1,3].
+     * 6 -> Gap detected, finalize [1,3].
+     *      Start [6,6].
+     * 7 -> Consecutive, extend to [6,7].
+     *
+     * Result:
+     * [[1,3],[6,7]]
+     *
+     * Why use TreeSet instead of HashSet?
+     *
+     * A HashSet provides fast insertion but does not maintain sorted order.
+     * We would need to sort all numbers during every getIntervals() call.
+     *
+     * TreeSet maintains sorted order continuously.
+     *
+     * Time Complexity:
+     *
+     * Let N = number of distinct inserted numbers.
+     *
+     * addNum():
+     *     TreeSet insertion takes O(log N).
+     *
+     * getIntervals():
+     *     Traverse all N numbers once.
+     *     O(N).
+     *
+     * Space Complexity:
+     *     O(N) for storing distinct numbers.
+     *
+     * When to use:
+     * - When you want a simple collection-based implementation.
+     * - When you need sorted unique numbers.
+     * - When implementation simplicity matters more than optimized retrieval.
+     *
+     * Disadvantage:
+     * Stores individual numbers instead of intervals.
+     * Even if millions of numbers form only a few intervals, all numbers
+     * still occupy separate TreeSet entries.
+     */
+    static class TreeSetApproach {
+
+        private final TreeSet<Integer> numbers = new TreeSet<>();
+
+        public void addNum(int value) {
+            // TreeSet automatically ignores duplicate values.
+            numbers.add(value);
+        }
+
+        public int[][] getIntervals() {
+            List<Interval> intervals = new ArrayList<>();
+
+            Integer intervalStart = null;
+            Integer previousValue = null;
+
+            // TreeSet provides numbers in ascending order.
+            for (int currentValue : numbers) {
+
+                if (intervalStart == null) {
+                    // First number starts the first interval.
+                    intervalStart = currentValue;
+                } else if ((long) currentValue > (long) previousValue + 1) {
+                    // A gap exists between the previous and current numbers.
+                    // Finalize the previous interval.
+                    intervals.add(
+                        new Interval(intervalStart, previousValue)
+                    );
+
+                    // Start a new interval.
+                    intervalStart = currentValue;
+                }
+
+                // Update the previous number.
+                previousValue = currentValue;
+            }
+
+            // Add the final interval.
+            if (intervalStart != null) {
+                intervals.add(
+                    new Interval(intervalStart, previousValue)
+                );
+            }
+
+            return toArray(intervals);
+        }
+    }
+
+    // ================================================================
+    // APPROACH 3: SORTED ARRAYLIST + BINARY SEARCH
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Maintain a sorted ArrayList of disjoint, non-adjacent intervals.
+     *
+     * Instead of storing every number, store only the merged intervals.
+     *
+     * Example:
+     *
+     * Current intervals:
+     * [[1,3],[7,9],[15,18]]
+     *
+     * addNum(5):
+     * [[1,3],[5,5],[7,9],[15,18]]
+     *
+     * addNum(6):
+     * [5,5] and [7,9] become connected through 6.
+     *
+     * Result:
+     * [[1,3],[5,9],[15,18]]
+     *
+     * addNum(4):
+     * [1,3] and [5,9] become connected through 4.
+     *
+     * Result:
+     * [[1,9],[15,18]]
+     *
+     * Key observation:
+     *
+     * Because intervals are sorted and disjoint, their end coordinates
+     * are also sorted.
+     *
+     * We can use binary search to find the first interval that might
+     * overlap or be adjacent to the inserted value.
+     *
+     * Find the first interval satisfying:
+     *
+     * interval.end() + 1 >= value
+     *
+     * Why end + 1?
+     *
+     * We want to find an interval that either:
+     * 1. Already contains value.
+     * 2. Ends immediately before value.
+     *
+     * Once we find the candidate:
+     *
+     * Case 1: No candidate exists.
+     *     Append [value,value].
+     *
+     * Case 2: Candidate starts after value + 1.
+     *     There is a gap.
+     *     Insert [value,value] before the candidate.
+     *
+     * Case 3: Candidate overlaps or is adjacent.
+     *     Merge value with the candidate.
+     *     Continue merging subsequent intervals while:
+     *
+     *     next.start() <= mergedEnd + 1
+     *
+     *     This may merge multiple intervals.
+     *
+     * BINARY SEARCH:
+     *
+     * We search for the first interval whose end + 1 >= value.
+     *
+     * Maintain an explicit answer variable:
+     * candidateIndex = intervals.size()
+     *
+     * When a valid candidate is found:
+     * - Record its index.
+     * - Search the left half for an earlier candidate.
+     *
+     * Return candidateIndex, not left or right.
+     *
+     * Example:
+     *
+     * Current intervals:
+     * [[1,3],[7,9],[15,18]]
+     *
+     * addNum(5):
+     *
+     * First interval:
+     * 3 + 1 >= 5? No.
+     *
+     * Second interval:
+     * 9 + 1 >= 5? Yes.
+     *
+     * Candidate = [7,9].
+     *
+     * Is 7 <= 5 + 1?
+     * No.
+     *
+     * Insert [5,5] before it.
+     *
+     * Result:
+     * [[1,3],[5,5],[7,9],[15,18]]
+     *
+     * Now addNum(6):
+     *
+     * First interval whose end + 1 >= 6 is [5,5].
+     *
+     * [5,5] is adjacent to 6.
+     * Merge into [5,6].
+     *
+     * Next interval is [7,9].
+     * 7 <= 6 + 1, so merge it too.
+     *
+     * Result:
+     * [[1,3],[5,9],[15,18]]
+     *
+     * Time Complexity:
+     *
+     * Let K = current number of disjoint intervals.
+     *
+     * addNum():
+     *     Binary search: O(log K).
+     *     Merging/removing intervals: O(K) in the worst case.
+     *     ArrayList insertion/removal may shift O(K) elements.
+     *
+     *     Overall: O(K).
+     *
+     * getIntervals():
+     *     Convert all K intervals into int[][].
+     *     O(K).
+     *
+     * Space Complexity:
+     *     O(K) for the interval list.
+     *
+     * When to use:
+     * - When you want to maintain merged intervals directly.
+     * - When you want to practice Binary Search + Interval Merging.
+     * - When K is small and ArrayList operations are acceptable.
+     *
+     * Disadvantage:
+     * Even though binary search finds the position efficiently,
+     * ArrayList insertion and deletion may require shifting elements.
+     *
+     * A TreeMap avoids this linear shifting and gives O(log K) insertion.
+     */
+    static class SortedListApproach {
+
+        private final List<Interval> intervals = new ArrayList<>();
+
+        // Find the first interval whose end + 1 >= value.
+        //
+        // The interval ends are sorted in ascending order because
+        // intervals are sorted and non-overlapping.
+        private int findFirstConnectableInterval(int value) {
+            int left = 0;
+            int right = intervals.size() - 1;
+
+            // Explicit answer variable.
+            // If no suitable interval exists, return intervals.size().
+            int candidateIndex = intervals.size();
+
+            while (left <= right) {
+                int middle = left + (right - left) / 2;
+
+                Interval candidate = intervals.get(middle);
+
+                if ((long) candidate.end() + 1 >= value) {
+                    // Found a possible interval.
+                    // Save it and search left for an earlier candidate.
+                    candidateIndex = middle;
+                    right = middle - 1;
+                } else {
+                    // This interval and all earlier intervals end too early.
+                    left = middle + 1;
+                }
+            }
+
+            // Return the explicit answer, not left or right.
+            return candidateIndex;
+        }
+
+        public void addNum(int value) {
+
+            // Locate the first interval that may overlap or touch value.
+            int candidateIndex = findFirstConnectableInterval(value);
+
+            if (candidateIndex == intervals.size()) {
+                // Every existing interval ends before value - 1.
+                // No interval can be merged.
+                intervals.add(new Interval(value, value));
+                return;
+            }
+
+            Interval candidate = intervals.get(candidateIndex);
+
+            if ((long) candidate.start() > (long) value + 1) {
+                // The candidate starts at least two positions after value.
+                // There is a gap, so insert a separate interval.
+                intervals.add(
+                    candidateIndex,
+                    new Interval(value, value)
+                );
+                return;
+            }
+
+            // If the candidate already contains value, nothing changes.
+            if (candidate.start() <= value && candidate.end() >= value) {
+                return;
+            }
+
+            // The candidate overlaps or is adjacent to the new value.
+            int mergedStart = Math.min(candidate.start(), value);
+            int mergedEnd = Math.max(candidate.end(), value);
+
+            // Remove the candidate because it will be replaced by the
+            // potentially larger merged interval.
+            intervals.remove(candidateIndex);
+
+            // Merge every subsequent interval that overlaps or is adjacent.
+            // Removing at candidateIndex keeps the next interval at the
+            // same index, so we do not need to increment it after removal.
+            while (candidateIndex < intervals.size()) {
+                Interval next = intervals.get(candidateIndex);
+
+                if ((long) next.start() > (long) mergedEnd + 1) {
+                    // A gap exists. No later interval can be merged either.
+                    break;
+                }
+
+                mergedEnd = Math.max(mergedEnd, next.end());
+
+                // Merge and remove the interval.
+                intervals.remove(candidateIndex);
+            }
+
+            // Insert the final merged interval at the original position.
+            intervals.add(
+                candidateIndex,
+                new Interval(mergedStart, mergedEnd)
+            );
+        }
+
+        public int[][] getIntervals() {
+            return toArray(intervals);
+        }
+    }
+
+    // ================================================================
+    // APPROACH 4: TREE MAP + INTERVAL MERGING (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This is the most important approach for the follow-up.
+     *
+     * Maintain a TreeMap:
+     *
+     * Key   = interval start.
+     * Value = Interval(start,end).
+     *
+     * The TreeMap stores intervals in ascending start order.
+     *
+     * Example:
+     *
+     * {
+     *     1  -> [1,3],
+     *     7  -> [7,9],
+     *     15 -> [15,18]
+     * }
+     *
+     * The key allows us to efficiently find:
+     *
+     * floorEntry(value):
+     *     Interval having the largest start <= value.
+     *
+     * ceilingEntry(value):
+     *     Interval having the smallest start >= value.
+     *
+     * We only need to inspect these two neighboring intervals.
+     *
+     * WHY ONLY TWO INTERVALS?
+     *
+     * Because the TreeMap maintains sorted, disjoint and non-adjacent intervals.
+     *
+     * Any interval before the floor entry ends even earlier.
+     * Any interval after the ceiling entry starts even later.
+     *
+     * Therefore, only the nearest left and right intervals can possibly
+     * overlap or be adjacent to the newly inserted value.
+     *
+     * Four important cases:
+     *
+     * CASE 1: VALUE ALREADY EXISTS.
+     *
+     * Existing:
+     * [[1,5],[10,15]]
+     *
+     * addNum(3):
+     *
+     * floorEntry(3) -> [1,5].
+     *
+     * Since 3 <= 5, the value is already covered.
+     * Do nothing.
+     *
+     * CASE 2: MERGE WITH LEFT INTERVAL.
+     *
+     * Existing:
+     * [[1,3],[7,9]]
+     *
+     * addNum(4):
+     *
+     * left  = [1,3]
+     * right = [7,9]
+     *
+     * left.end + 1 = 4.
+     *
+     * The new value is adjacent to the left interval.
+     *
+     * Result:
+     * [[1,4],[7,9]]
+     *
+     * CASE 3: MERGE WITH RIGHT INTERVAL.
+     *
+     * Existing:
+     * [[1,3],[7,9]]
+     *
+     * addNum(6):
+     *
+     * right.start = 7.
+     *
+     * 6 + 1 = 7.
+     *
+     * The new value is adjacent to the right interval.
+     *
+     * Result:
+     * [[1,3],[6,9]]
+     *
+     * CASE 4: MERGE BOTH LEFT AND RIGHT INTERVALS.
+     *
+     * Existing:
+     * [[1,3],[5,8]]
+     *
+     * addNum(4):
+     *
+     * left.end + 1 = 4.
+     * value + 1 = 5 = right.start.
+     *
+     * The new value bridges both intervals.
+     *
+     * Merge:
+     * [1,3] + 4 + [5,8]
+     *
+     * Result:
+     * [[1,8]]
+     *
+     * CASE 5: CREATE A NEW INTERVAL.
+     *
+     * Existing:
+     * [[1,3],[7,9]]
+     *
+     * addNum(5):
+     *
+     * 3 + 1 != 5.
+     * 5 + 1 != 7.
+     *
+     * It is not adjacent to either interval.
+     *
+     * Result:
+     * [[1,3],[5,5],[7,9]]
+     *
+     * DETAILED ALGORITHM:
+     *
+     * 1. Find the interval on the left:
+     *    leftEntry = intervals.floorEntry(value).
+     *
+     * 2. If leftEntry contains value:
+     *    left.end >= value.
+     *    The value is already present.
+     *    Return immediately.
+     *
+     * 3. Find the interval on the right:
+     *    rightEntry = intervals.ceilingEntry(value).
+     *
+     * 4. Check adjacency:
+     *
+     *    connectsLeft:
+     *        left.end + 1 == value.
+     *
+     *    connectsRight:
+     *        value + 1 == right.start.
+     *
+     * 5. Handle the four combinations:
+     *
+     *    Both:
+     *        Remove left and right.
+     *        Insert their combined interval.
+     *
+     *    Left only:
+     *        Extend the left interval's end to value.
+     *
+     *    Right only:
+     *        Remove the right entry.
+     *        Insert a new interval starting at value.
+     *
+     *    Neither:
+     *        Insert [value,value].
+     *
+     * WHY IS THIS BETTER THAN ARRAYLIST?
+     *
+     * ArrayList:
+     * - Binary search finds the position in O(log K).
+     * - Insertion and deletion can shift O(K) elements.
+     *
+     * TreeMap:
+     * - floorEntry() takes O(log K).
+     * - ceilingEntry() takes O(log K).
+     * - Insertions and removals take O(log K).
+     *
+     * The number of TreeMap operations for each addNum() is constant.
+     *
+     * Time Complexity:
+     *
+     * Let K = current number of disjoint intervals.
+     *
+     * addNum():
+     *     floorEntry: O(log K).
+     *     ceilingEntry: O(log K).
+     *     At most two removals and one insertion: O(log K).
+     *
+     *     Overall: O(log K).
+     *
+     * getIntervals():
+     *     Iterate through K disjoint intervals.
+     *     O(K).
+     *
+     * Space Complexity:
+     *     O(K) because only disjoint intervals are stored.
+     *
+     * When to use:
+     * - BEST GENERAL-PURPOSE SOLUTION.
+     * - When the stream contains many numbers but relatively few intervals.
+     * - When addNum() must be efficient.
+     * - When the number of merges can be large.
+     *
+     * IMPORTANT FOLLOW-UP:
+     *
+     * What if there are lots of merges and the number of disjoint intervals
+     * is small compared to the total number of inserted numbers?
+     *
+     * TreeMap is particularly suitable.
+     *
+     * Example:
+     *
+     * Insert 1, 2, 3, 4, ..., 10000.
+     *
+     * TreeSet stores 10000 individual numbers.
+     *
+     * TreeMap stores only:
+     * {
+     *     1 -> [1,10000]
+     * }
+     *
+     * Only one interval is maintained.
+     *
+     * Therefore:
+     * addNum = O(log K), where K is the number of disjoint intervals.
+     * getIntervals = O(K).
+     *
+     * This avoids storing every individual number.
+     */
+    private final NavigableMap<Integer, Interval> intervalsByStart =
+        new TreeMap<>();
+
+    public SummaryRanges() {
+        // Initialize an empty ordered interval map.
+    }
+
+    public void addNum(int value) {
+
+        // Find the closest interval whose start is <= value.
+        Map.Entry<Integer, Interval> leftEntry =
+            intervalsByStart.floorEntry(value);
+
+        // Case 1: value is already contained in the left interval.
+        // No modification is required.
+        if (leftEntry != null &&
+            leftEntry.getValue().end() >= value) {
+            return;
+        }
+
+        // Find the closest interval whose start is >= value.
+        Map.Entry<Integer, Interval> rightEntry =
+            intervalsByStart.ceilingEntry(value);
+
+        // Determine whether the new number connects to the left interval.
+        boolean connectsLeft =
+            leftEntry != null &&
+            (long) leftEntry.getValue().end() + 1 == value;
+
+        // Determine whether the new number connects to the right interval.
+        boolean connectsRight =
+            rightEntry != null &&
+            (long) value + 1 == rightEntry.getKey();
+
+        if (connectsLeft && connectsRight) {
+            // CASE 4: The new value bridges two existing intervals.
+            //
+            // Example:
+            // [1,3], add 4, [5,8]
+            //
+            // Result:
+            // [1,8]
+            int mergedStart = leftEntry.getKey();
+            int mergedEnd = rightEntry.getValue().end();
+
+            // Remove both old intervals.
+            intervalsByStart.remove(leftEntry.getKey());
+            intervalsByStart.remove(rightEntry.getKey());
+
+            // Insert the newly merged interval.
+            intervalsByStart.put(
+                mergedStart,
+                new Interval(mergedStart, mergedEnd)
+            );
+
+        } else if (connectsLeft) {
+            // CASE 2: Extend the left interval.
+            //
+            // Example:
+            // [1,3], add 4
+            //
+            // Result:
+            // [1,4]
+            int intervalStart = leftEntry.getKey();
+
+            intervalsByStart.put(
+                intervalStart,
+                new Interval(intervalStart, value)
+            );
+
+        } else if (connectsRight) {
+            // CASE 3: Extend the right interval backwards.
+            //
+            // Example:
+            // add 6, [7,9]
+            //
+            // Result:
+            // [6,9]
+            int intervalEnd = rightEntry.getValue().end();
+
+            // The old start key changes from rightEntry.getKey() to value.
+            intervalsByStart.remove(rightEntry.getKey());
+
+            intervalsByStart.put(
+                value,
+                new Interval(value, intervalEnd)
+            );
+
+        } else {
+            // CASE 5: No overlap or adjacency.
+            //
+            // Create a new independent interval.
+            intervalsByStart.put(
+                value,
+                new Interval(value, value)
+            );
+        }
+    }
+
+    public int[][] getIntervals() {
+        // TreeMap values are already sorted by interval start.
+        // No additional sorting is required.
+        return toArray(new ArrayList<>(intervalsByStart.values()));
+    }
+
+    // ================================================================
+    // APPROACH 5: UNION FIND / DISJOINT SET UNION
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This approach models consecutive numbers as connected components.
+     *
+     * Every inserted number represents a node.
+     *
+     * If value-1 exists:
+     *     Union(value,value-1).
+     *
+     * If value+1 exists:
+     *     Union(value,value+1).
+     *
+     * Every connected component represents one continuous interval.
+     *
+     * Example:
+     *
+     * Insert 1:
+     * Component: {1}
+     *
+     * Insert 3:
+     * Components: {1}, {3}
+     *
+     * Insert 2:
+     * 2 is adjacent to both 1 and 3.
+     *
+     * Union(2,1).
+     * Union(2,3).
+     *
+     * Component:
+     * {1,2,3}
+     *
+     * Its interval representation is [1,3].
+     *
+     * To maintain the boundaries of each component, store:
+     *
+     * componentMinimum[root]
+     * componentMaximum[root]
+     *
+     * When merging components, update these boundaries.
+     *
+     * Algorithm:
+     *
+     * addNum(value):
+     * 1. Ignore the value if it already exists.
+     * 2. Create a new singleton component.
+     * 3. If value-1 exists, union with it.
+     * 4. If value+1 exists, union with it.
+     *
+     * getIntervals():
+     * 1. Scan the bounded value range.
+     * 2. Find the root of every present value.
+     * 3. Output an interval only when the current value equals
+     *    componentMinimum[root].
+     *
+     * Why does this work?
+     *
+     * We only connect adjacent numbers.
+     *
+     * Therefore, every connected component contains a continuous sequence
+     * of integer values.
+     *
+     * Its minimum and maximum values define the complete interval.
+     *
+     * Example:
+     *
+     * Insert:
+     * 1,3,7,2,6
+     *
+     * Components:
+     * {1,2,3}
+     * {6,7}
+     *
+     * Boundaries:
+     * [1,3]
+     * [6,7]
+     *
+     * Result:
+     * [[1,3],[6,7]]
+     *
+     * Time Complexity:
+     *
+     * Let U = maximum possible value.
+     *
+     * addNum():
+     *     At most two Union operations and one initialization.
+     *     With path compression and union by size:
+     *     O(alpha(U)) amortized.
+     *
+     * getIntervals():
+     *     Scan all U possible values.
+     *     Each find operation takes amortized O(alpha(U)).
+     *
+     *     Overall: O(U * alpha(U)).
+     *
+     * Space Complexity:
+     *     O(U) for parent, size, minimum, maximum and presence information.
+     *
+     * When to use:
+     * - When you want to practice Union Find.
+     * - When inserted values connect neighboring components.
+     * - When the value domain is bounded.
+     *
+     * Disadvantage:
+     * getIntervals() requires scanning the entire value domain.
+     *
+     * It is not as efficient as TreeMap when the universe is large
+     * but only a few intervals exist.
+     *
+     * This approach is mainly useful for understanding the Union Find
+     * connection to dynamic interval grouping.
+     */
+    static class UnionFindApproach {
+
+        private final int[] parent = new int[MAX_VALUE + 1];
+        private final int[] componentSize = new int[MAX_VALUE + 1];
+        private final int[] componentMinimum = new int[MAX_VALUE + 1];
+        private final int[] componentMaximum = new int[MAX_VALUE + 1];
+
+        public UnionFindApproach() {
+            // -1 means that the number has not been inserted.
+            Arrays.fill(parent, -1);
+        }
+
+        private int find(int value) {
+            // Path compression.
+            if (parent[value] != value) {
+                parent[value] = find(parent[value]);
+            }
+
+            return parent[value];
+        }
+
+        private void union(int firstValue, int secondValue) {
+            int firstRoot = find(firstValue);
+            int secondRoot = find(secondValue);
+
+            if (firstRoot == secondRoot) {
+                return;
+            }
+
+            // Union by size keeps the tree shallow.
+            if (componentSize[firstRoot] < componentSize[secondRoot]) {
+                int temporaryRoot = firstRoot;
+                firstRoot = secondRoot;
+                secondRoot = temporaryRoot;
+            }
+
+            parent[secondRoot] = firstRoot;
+
+            componentSize[firstRoot] += componentSize[secondRoot];
+
+            // Update the boundaries of the merged connected component.
+            componentMinimum[firstRoot] = Math.min(
+                componentMinimum[firstRoot],
+                componentMinimum[secondRoot]
+            );
+
+            componentMaximum[firstRoot] = Math.max(
+                componentMaximum[firstRoot],
+                componentMaximum[secondRoot]
+            );
+        }
+
+        public void addNum(int value) {
+
+            // Ignore duplicate insertions.
+            if (parent[value] != -1) {
+                return;
+            }
+
+            // Create a new singleton component.
+            parent[value] = value;
+            componentSize[value] = 1;
+            componentMinimum[value] = value;
+            componentMaximum[value] = value;
+
+            // Connect to the previous number if it exists.
+            if (value > 0 && parent[value - 1] != -1) {
+                union(value, value - 1);
+            }
+
+            // Connect to the next number if it exists.
+            if (value < MAX_VALUE && parent[value + 1] != -1) {
+                union(value, value + 1);
+            }
+        }
+
+        public int[][] getIntervals() {
+            List<Interval> intervals = new ArrayList<>();
+
+            // Scanning in ascending order automatically produces sorted output.
+            for (int value = 0; value <= MAX_VALUE; value++) {
+
+                if (parent[value] == -1) {
+                    continue;
+                }
+
+                int root = find(value);
+
+                // Each connected component is emitted exactly once,
+                // at the position of its minimum value.
+                if (componentMinimum[root] == value) {
+                    intervals.add(
+                        new Interval(
+                            componentMinimum[root],
+                            componentMaximum[root]
+                        )
+                    );
+                }
+            }
+
+            return toArray(intervals);
+        }
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = number of distinct inserted numbers.
+     * K = number of current disjoint intervals.
+     * U = maximum possible value (10000).
+     *
+     * +----------------------+----------------------+------------------+
+     * | Approach             | addNum()             | getIntervals()   |
+     * +----------------------+----------------------+------------------+
+     * | Boolean Array        | O(1)                 | O(U)             |
+     * | TreeSet              | O(log N)             | O(N)             |
+     * | Sorted ArrayList     | O(K)                 | O(K)             |
+     * | TreeMap              | O(log K)             | O(K)             |
+     * | Union Find           | O(alpha(U))          | O(U alpha(U))    |
+     * +----------------------+----------------------+------------------+
+     *
+     * Space Complexity:
+     *
+     * Boolean Array: O(U)
+     * TreeSet:       O(N)
+     * Sorted List:   O(K)
+     * TreeMap:       O(K)
+     * Union Find:    O(U)
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. BOOLEAN ARRAY:
+     *    Best when the value domain is small and bounded.
+     *    addNum() is O(1).
+     *    getIntervals() scans the domain.
+     *
+     * 2. TREESET:
+     *    Best when you want a straightforward sorted set of individual values.
+     *    Duplicate handling and ordering are automatic.
+     *
+     * 3. SORTED ARRAYLIST:
+     *    Useful for practicing binary search and interval merging.
+     *    Binary search finds the candidate efficiently, but insertion
+     *    and deletion still require shifting elements.
+     *
+     * 4. TREEMAP:
+     *    BEST GENERAL-PURPOSE APPROACH.
+     *    Stores intervals instead of individual numbers.
+     *    addNum() takes O(log K).
+     *    getIntervals() takes O(K).
+     *
+     * 5. UNION FIND:
+     *    Useful for practicing dynamic connectivity and connected components.
+     *    Not the best data structure for retrieving interval summaries.
+     *
+     * IMPORTANT FOLLOW-UP:
+     *
+     * What if there are lots of merges and the number of disjoint intervals
+     * is small compared to the size of the data stream?
+     *
+     * USE TREEMAP.
+     *
+     * Example:
+     * Add every number from 1 through 10000.
+     *
+     * TreeSet:
+     * Stores 10000 individual numbers.
+     *
+     * TreeMap:
+     * Stores only one interval:
+     * 1 -> [1,10000]
+     *
+     * The number of stored entries is proportional to K, not N.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * First explain the Boolean Array approach because the constraints
+     * have a small bounded value range.
+     *
+     * Then introduce TreeSet to maintain sorted unique values.
+     *
+     * Finally derive the TreeMap optimization:
+     *
+     * "Instead of storing every inserted number, I can directly maintain
+     * disjoint intervals. For an inserted number, only the nearest interval
+     * on the left and right can possibly be affected."
+     *
+     * Explain floorEntry() and ceilingEntry().
+     *
+     * Handle the four cases:
+     * 1. Already contained.
+     * 2. Merge left.
+     * 3. Merge right.
+     * 4. Merge both.
+     *
+     * This is the most important interview solution.
+     *
+     * KEY PATTERN CONNECTIONS:
+     *
+     * Data Stream as Disjoint Intervals:
+     *     TreeMap + Ordered Intervals.
+     *
+     * Summary Ranges:
+     *     Sorting / HashSet / Consecutive Grouping.
+     *
+     * Merge Intervals:
+     *     Sorting + Greedy Merging.
+     *
+     * Count Days Without Meetings:
+     *     Sorting + Gap Counting.
+     *
+     * Range Module:
+     *     TreeMap / Ordered Intervals.
+     *
+     * Count Integers in Intervals:
+     *     TreeMap / Interval Merging.
+     *
+     * Union Find:
+     *     Dynamic Connected Components.
+     *
+     * CORE INTERVIEW INSIGHT:
+     *
+     * When maintaining a dynamic set of numbers as disjoint intervals:
+     *
+     * 1. Store intervals ordered by their start.
+     * 2. Find the closest interval to the left using floorEntry().
+     * 3. Find the closest interval to the right using ceilingEntry().
+     * 4. Check whether the new number overlaps or is adjacent to either.
+     * 5. Merge the affected intervals.
+     *
+     * This turns an operation over individual numbers into an operation
+     * over the much smaller set of disjoint intervals.
+     *
+     * LEETCODE SUBMISSION:
+     * The outer SummaryRanges class above uses the TreeMap implementation.
+     */
+}
+
+
+

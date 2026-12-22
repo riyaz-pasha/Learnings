@@ -1048,3 +1048,944 @@ class EmployeeFreeTime {
         System.out.println("Randomized stress test (" + trials + " trials): PASSED across all 5 approaches");
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+
+/*
+ * LeetCode 759: Employee Free Time
+ *
+ * Given a list of employees, where each employee has a sorted list of
+ * non-overlapping working intervals, find all finite intervals during
+ * which ALL employees are free.
+ *
+ * Example:
+ *
+ * schedule = [
+ *     [[1,2],[5,6]],
+ *     [[1,3]],
+ *     [[4,10]]
+ * ]
+ *
+ * Output:
+ * [[3,4]]
+ *
+ * Explanation:
+ * Employee 1 works: [1,2], [5,6]
+ * Employee 2 works: [1,3]
+ * Employee 3 works: [4,10]
+ *
+ * Merge all working intervals:
+ * [1,2], [1,3], [4,10], [5,6]
+ *
+ * After merging:
+ * [1,3], [4,10]
+ *
+ * The gap between [1,3] and [4,10] is [3,4].
+ * Therefore, the common free time is [[3,4]].
+ *
+ * Important properties:
+ * 1. Each employee's schedule is already sorted by start time.
+ * 2. Intervals belonging to the same employee do not overlap.
+ * 3. We need gaps between globally merged working intervals.
+ * 4. We ignore free time before the first working interval and after
+ *    the last working interval.
+ *
+ * LeetCode provides the Interval class with public start and end fields.
+ * We use Java records internally for cleaner and immutable representations.
+ */
+class Solution {
+
+    // Internal immutable representation of an interval (Java 16+).
+    private record TimeInterval(int start, int end) {
+
+        // Convert LeetCode's Interval object into our record.
+        static TimeInterval from(Interval interval) {
+            return new TimeInterval(interval.start, interval.end);
+        }
+    }
+
+    // Represents a working interval belonging to a particular employee.
+    // The indexes help us retrieve that employee's next interval.
+    private record EmployeeInterval(
+        int start,
+        int end,
+        int employeeIndex,
+        int intervalIndex
+    ) {}
+
+    // Represents a sweep-line event:
+    // +1 when a working interval starts.
+    // -1 when a working interval ends.
+    private record Event(int time, int delta) {}
+
+    // Sort intervals by start, then by end.
+    private static final Comparator<TimeInterval> TIME_INTERVAL_ORDER =
+        Comparator.comparingInt(TimeInterval::start)
+                  .thenComparingInt(TimeInterval::end);
+
+    // Sort employee intervals by start, then end.
+    // Employee and interval indexes provide deterministic tie-breaking.
+    private static final Comparator<EmployeeInterval> EMPLOYEE_INTERVAL_ORDER =
+        Comparator.comparingInt(EmployeeInterval::start)
+                  .thenComparingInt(EmployeeInterval::end)
+                  .thenComparingInt(EmployeeInterval::employeeIndex)
+                  .thenComparingInt(EmployeeInterval::intervalIndex);
+
+    // Sort sweep-line events by timestamp.
+    private static final Comparator<Event> EVENT_ORDER =
+        Comparator.comparingInt(Event::time)
+                  .thenComparingInt(Event::delta);
+
+    // Convert the result records into LeetCode's required Interval objects.
+    private static List<Interval> toLeetCodeIntervals(
+        List<TimeInterval> intervals
+    ) {
+        List<Interval> result = new ArrayList<>(intervals.size());
+
+        for (TimeInterval interval : intervals) {
+            result.add(new Interval(interval.start(), interval.end()));
+        }
+
+        return result;
+    }
+
+    // Flatten all employee schedules into one collection of intervals.
+    private static List<TimeInterval> flattenSchedule(
+        List<List<Interval>> schedule
+    ) {
+        List<TimeInterval> allIntervals = new ArrayList<>();
+
+        for (List<Interval> employeeSchedule : schedule) {
+            for (Interval interval : employeeSchedule) {
+                allIntervals.add(TimeInterval.from(interval));
+            }
+        }
+
+        return allIntervals;
+    }
+
+    // ================================================================
+    // APPROACH 1: FLATTEN + SORT + MERGE INTERVALS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Every employee's working intervals contribute to the total busy time.
+     *
+     * Instead of finding free time employee by employee, combine all working
+     * intervals and merge them into globally non-overlapping intervals.
+     *
+     * Once all working intervals are merged, the gaps between consecutive
+     * merged intervals represent common free time.
+     *
+     * Algorithm:
+     *
+     * 1. Flatten all employee schedules into one list.
+     * 2. Sort all intervals by start coordinate.
+     * 3. Maintain the current merged busy interval.
+     * 4. Compare each next interval with the current merged interval.
+     *
+     *    If next.start() > current.end():
+     *       There is a free-time gap.
+     *       Add [current.end(), next.start()].
+     *       Start a new merged busy interval.
+     *
+     *    Otherwise:
+     *       The intervals overlap or touch.
+     *       Extend the current end using Math.max().
+     *
+     * Example:
+     *
+     * Input:
+     * [
+     *   [[1,2],[5,6]],
+     *   [[1,3]],
+     *   [[4,10]]
+     * ]
+     *
+     * After flattening:
+     * [[1,2],[5,6],[1,3],[4,10]]
+     *
+     * After sorting:
+     * [[1,2],[1,3],[4,10],[5,6]]
+     *
+     * Initially:
+     * currentBusy = [1,2]
+     *
+     * Compare [1,3]:
+     * 1 <= 2, so they overlap.
+     * currentBusy = [1,max(2,3)] = [1,3]
+     *
+     * Compare [4,10]:
+     * 4 > 3, so there is a free interval.
+     * Add [3,4].
+     * currentBusy = [4,10]
+     *
+     * Compare [5,6]:
+     * 5 <= 10, so it is already covered.
+     * currentBusy remains [4,10].
+     *
+     * Result: [[3,4]]
+     *
+     * Why use Math.max()?
+     *
+     * Consider:
+     * [[1,10],[2,3],[5,8]]
+     *
+     * All three intervals merge into [1,10].
+     * Simply overwriting the current end with the next end could incorrectly
+     * shrink the merged interval.
+     * Math.max() correctly preserves the farthest ending coordinate.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = total number of working intervals across all employees.
+     * K = number of employees.
+     * F = number of resulting free intervals.
+     *
+     * 1. Flattening:
+     *    Visit every working interval once.
+     *    O(N).
+     *
+     * 2. Sorting:
+     *    Sort N intervals using a Comparator.
+     *    O(N log N).
+     *
+     * 3. Merging:
+     *    Visit every interval once.
+     *    O(N).
+     *
+     * 4. Creating output:
+     *    O(F).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(N) for storing the flattened intervals.
+     * O(N) for the sorting/result processing collections in the worst case.
+     * O(F) for the output.
+     *
+     * Auxiliary space excluding output: O(N).
+     *
+     * When to use:
+     * - When you want the simplest and most intuitive solution.
+     * - When employee schedules are not necessarily sorted.
+     * - When you need a straightforward extension of Merge Intervals.
+     *
+     * Disadvantage:
+     * We copy all N intervals and sort them again, even though each
+     * employee's individual schedule is already sorted.
+     */
+    public List<Interval> employeeFreeTimeFlattenAndSort(
+        List<List<Interval>> schedule
+    ) {
+        // Collect every employee's working interval.
+        List<TimeInterval> allBusyIntervals = flattenSchedule(schedule);
+
+        if (allBusyIntervals.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        // Sort all working intervals globally by start coordinate.
+        allBusyIntervals.sort(TIME_INTERVAL_ORDER);
+
+        List<TimeInterval> freeIntervals = new ArrayList<>();
+
+        // Initially, the first interval is our current merged busy interval.
+        TimeInterval currentMergedBusy = allBusyIntervals.get(0);
+
+        for (int index = 1; index < allBusyIntervals.size(); index++) {
+            TimeInterval next = allBusyIntervals.get(index);
+
+            if (next.start() > currentMergedBusy.end()) {
+                // A gap exists between the previous busy interval and
+                // the next busy interval.
+                // During this gap, every employee is free.
+                freeIntervals.add(
+                    new TimeInterval(
+                        currentMergedBusy.end(),
+                        next.start()
+                    )
+                );
+
+                // Start tracking the next separate busy interval.
+                currentMergedBusy = next;
+            } else {
+                // Intervals overlap or touch.
+                // Extend the current merged interval without shrinking it.
+                currentMergedBusy = new TimeInterval(
+                    currentMergedBusy.start(),
+                    Math.max(currentMergedBusy.end(), next.end())
+                );
+            }
+        }
+
+        // No need to add currentMergedBusy to the free result.
+        // We only need the gaps BETWEEN globally merged busy intervals.
+        return toLeetCodeIntervals(freeIntervals);
+    }
+
+    // ================================================================
+    // APPROACH 2: SWEEP LINE + SORTING EVENTS
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of merging complete intervals, track how many working
+     * intervals are active at any given time.
+     *
+     * A time period is common free time when:
+     * activeIntervals == 0
+     *
+     * Represent every working interval using two events:
+     *
+     * [start,end]
+     *
+     * Start event:
+     * (start,+1) -> one working interval becomes active.
+     *
+     * End event:
+     * (end,-1) -> one working interval stops being active.
+     *
+     * Sort all events by timestamp.
+     *
+     * Between two consecutive timestamps:
+     * - activeIntervals > 0 means at least one employee is working.
+     * - activeIntervals == 0 means all employees are free.
+     *
+     * Therefore, whenever activeIntervals is zero between consecutive
+     * event timestamps, we have found a common free interval.
+     *
+     * Algorithm:
+     *
+     * 1. Create two events for every working interval.
+     * 2. Sort all events by timestamp.
+     * 3. Maintain activeIntervals.
+     * 4. Process all events occurring at the same timestamp together.
+     * 5. If activeIntervals is zero between the previous timestamp and
+     *    the current timestamp, add that gap to the result.
+     * 6. Apply the combined event changes and continue.
+     *
+     * IMPORTANT:
+     *
+     * All events at the same timestamp must be processed as one group.
+     *
+     * Example:
+     * Employee 1: [1,3]
+     * Employee 2: [3,5]
+     *
+     * Events:
+     * (1,+1), (3,-1), (3,+1), (5,-1)
+     *
+     * At timestamp 3:
+     * One interval ends and another starts.
+     * The combined change is -1 + 1 = 0.
+     *
+     * There is no free-time gap at timestamp 3.
+     *
+     * Grouping events avoids incorrectly identifying a zero-duration
+     * gap when one employee's interval ends exactly when another begins.
+     *
+     * Example dry run:
+     *
+     * Schedule:
+     * Employee 1: [1,2], [5,6]
+     * Employee 2: [1,3]
+     * Employee 3: [4,10]
+     *
+     * Events after sorting:
+     *
+     * Time 1: +1, +1
+     * Time 2: -1
+     * Time 3: -1
+     * Time 4: +1
+     * Time 5: +1
+     * Time 6: -1
+     * Time 10: -1
+     *
+     * Initially:
+     * activeIntervals = 0
+     *
+     * Process time 1:
+     * No previous interval exists.
+     * Apply +1 +1.
+     * activeIntervals = 2.
+     *
+     * Process time 2:
+     * activeIntervals = 2, so [1,2] is busy.
+     * Apply -1.
+     * activeIntervals = 1.
+     *
+     * Process time 3:
+     * activeIntervals = 1, so [2,3] is busy.
+     * Apply -1.
+     * activeIntervals = 0.
+     *
+     * Process time 4:
+     * activeIntervals = 0.
+     * Therefore, [3,4] is common free time.
+     * Add [3,4].
+     * Apply +1.
+     * activeIntervals = 1.
+     *
+     * Process time 5:
+     * activeIntervals = 1, so [4,5] is busy.
+     * Apply +1.
+     * activeIntervals = 2.
+     *
+     * Process time 6:
+     * activeIntervals = 2, so [5,6] is busy.
+     * Apply -1.
+     * activeIntervals = 1.
+     *
+     * Process time 10:
+     * activeIntervals = 1, so [6,10] is busy.
+     * Apply -1.
+     * activeIntervals = 0.
+     *
+     * Result: [[3,4]]
+     *
+     * Why no free time after time 10?
+     * The problem asks for finite common free intervals within the overall
+     * working schedule. We do not include unbounded free time after the
+     * final working interval.
+     *
+     * Time Complexity:
+     *
+     * 1. Creating events:
+     *    Each interval generates two events.
+     *    O(2N) = O(N).
+     *
+     * 2. Sorting:
+     *    There are 2N events.
+     *    O(2N log(2N)) = O(N log N).
+     *
+     * 3. Processing:
+     *    Every event is processed exactly once.
+     *    O(N).
+     *
+     * Overall: O(N log N).
+     *
+     * Space Complexity:
+     * O(2N) for storing events.
+     * O(F) for storing free intervals.
+     *
+     * Auxiliary space excluding output: O(N).
+     *
+     * When to use:
+     * - When the problem involves tracking active intervals or resources.
+     * - When you need to count concurrent activities.
+     * - When multiple interval boundaries can occur at the same timestamp.
+     * - Useful for explaining the general Sweep Line algorithm pattern.
+     *
+     * Disadvantage:
+     * Requires creating and sorting 2N events, so it does not improve
+     * asymptotic complexity over flattening and sorting.
+     */
+    public List<Interval> employeeFreeTimeSweepLine(
+        List<List<Interval>> schedule
+    ) {
+        List<Event> events = new ArrayList<>();
+
+        // Generate start and end events for every working interval.
+        for (List<Interval> employeeSchedule : schedule) {
+            for (Interval interval : employeeSchedule) {
+                events.add(new Event(interval.start, 1));
+                events.add(new Event(interval.end, -1));
+            }
+        }
+
+        if (events.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        // Process events in chronological order.
+        events.sort(EVENT_ORDER);
+
+        List<TimeInterval> freeIntervals = new ArrayList<>();
+
+        // Number of currently active working intervals.
+        int activeIntervals = 0;
+
+        // Begin at the earliest event.
+        // We intentionally exclude free time before the first working interval.
+        int previousTime = events.get(0).time();
+
+        int eventIndex = 0;
+
+        while (eventIndex < events.size()) {
+            int currentTime = events.get(eventIndex).time();
+
+            // Check the time period BEFORE processing currentTime's events.
+            // activeIntervals describes the entire period [previousTime,currentTime).
+            if (activeIntervals == 0 && previousTime < currentTime) {
+                freeIntervals.add(
+                    new TimeInterval(previousTime, currentTime)
+                );
+            }
+
+            // Combine all changes occurring at the same timestamp.
+            // This prevents incorrectly identifying gaps at shared boundaries.
+            int combinedDelta = 0;
+
+            while (eventIndex < events.size() &&
+                   events.get(eventIndex).time() == currentTime) {
+
+                combinedDelta += events.get(eventIndex).delta();
+                eventIndex++;
+            }
+
+            // Apply all starts and ends at the current timestamp together.
+            activeIntervals += combinedDelta;
+
+            // This timestamp becomes the beginning of the next time period.
+            previousTime = currentTime;
+        }
+
+        // There is no need to add free time after the final event.
+        return toLeetCodeIntervals(freeIntervals);
+    }
+
+    // ================================================================
+    // APPROACH 3: K-WAY MERGE USING MIN HEAP (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This is the most important approach for this problem.
+     *
+     * Every employee's schedule is ALREADY SORTED.
+     *
+     * Instead of:
+     * 1. Combining all N intervals.
+     * 2. Sorting all N intervals again.
+     *
+     * We can perform a K-way merge using a Min Heap.
+     *
+     * This is similar to:
+     * - Merge K Sorted Lists.
+     * - Merge K Sorted Arrays.
+     * - Merge K Sorted Linked Lists.
+     *
+     * Key observation:
+     *
+     * Each employee's schedule is an independently sorted list.
+     *
+     * We need to retrieve the globally smallest interval from these K lists.
+     *
+     * A Min Heap can efficiently provide the smallest current interval.
+     *
+     * Heap stores:
+     * - Start coordinate.
+     * - End coordinate.
+     * - Employee index.
+     * - Interval index within that employee's schedule.
+     *
+     * Initially:
+     * Insert only the FIRST interval of each employee into the heap.
+     *
+     * Why only the first interval?
+     * Because each employee's schedule is already sorted.
+     * We know that their next interval cannot start before their current one.
+     *
+     * Algorithm:
+     *
+     * 1. Create a Min Heap ordered by interval start.
+     * 2. Insert the first interval of every employee who has a schedule.
+     * 3. Extract the globally earliest interval.
+     * 4. Maintain a current merged busy interval.
+     * 5. Compare the extracted interval with the current merged interval:
+     *
+     *    If next.start > current.end:
+     *       A common free interval exists.
+     *       Add [current.end,next.start].
+     *       Start a new merged busy interval.
+     *
+     *    Otherwise:
+     *       The intervals overlap or touch.
+     *       Extend the current merged end using Math.max().
+     *
+     * 6. After extracting an interval, insert the NEXT interval from the
+     *    same employee into the heap, if one exists.
+     * 7. Repeat until the heap is empty.
+     *
+     * WHY DOES THIS WORK?
+     *
+     * At any point, the heap contains the earliest unprocessed interval
+     * from every employee who still has intervals remaining.
+     *
+     * Since the heap returns the minimum start coordinate, the extracted
+     * interval is globally the next interval in sorted order.
+     *
+     * Therefore, we effectively merge K sorted lists without sorting
+     * all N intervals again.
+     *
+     * Example:
+     *
+     * Schedule:
+     * Employee 0: [[1,2],[5,6]]
+     * Employee 1: [[1,3]]
+     * Employee 2: [[4,10]]
+     *
+     * Initially, insert each employee's first interval:
+     *
+     * Heap:
+     * [1,2] employee 0
+     * [1,3] employee 1
+     * [4,10] employee 2
+     *
+     * Pop [1,2].
+     * Current merged busy = [1,2].
+     * Employee 0 has another interval, so insert [5,6].
+     *
+     * Heap now:
+     * [1,3], [4,10], [5,6]
+     *
+     * Pop [1,3].
+     * It overlaps [1,2].
+     * Current merged busy = [1,3].
+     * Employee 1 has no more intervals.
+     *
+     * Heap now:
+     * [4,10], [5,6]
+     *
+     * Pop [4,10].
+     * 4 > 3, so there is a gap.
+     * Add [3,4].
+     * Current merged busy = [4,10].
+     *
+     * Employee 2 has no more intervals.
+     *
+     * Heap now:
+     * [5,6]
+     *
+     * Pop [5,6].
+     * It is already covered by [4,10].
+     * Current merged busy remains [4,10].
+     *
+     * Heap is empty.
+     *
+     * Result: [[3,4]]
+     *
+     * WHY NOT INSERT ALL INTERVALS INTO THE HEAP?
+     *
+     * Inserting every interval would require O(N) heap space and
+     * O(N log N) processing time.
+     *
+     * Instead, maintain only ONE unprocessed interval per employee.
+     *
+     * The heap size is therefore at most K, not N.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = total number of working intervals.
+     * K = number of employees.
+     *
+     * 1. Initial heap construction:
+     *    Insert at most one interval per employee.
+     *    O(K log K) using repeated insertion.
+     *
+     * 2. Processing intervals:
+     *    Every interval is extracted exactly once.
+     *    Each extraction costs O(log K).
+     *
+     * 3. Inserting next intervals:
+     *    Every interval is inserted exactly once.
+     *    Each insertion costs O(log K).
+     *
+     * Total heap operations: O(N log K).
+     *
+     * Overall: O(K log K + N log K).
+     * Since N >= K for non-empty employee schedules, this simplifies to:
+     * O(N log K).
+     *
+     * Space Complexity:
+     * Heap contains at most one interval per employee.
+     * O(K) auxiliary space.
+     *
+     * Output requires O(F) space.
+     *
+     * When to use:
+     * - When there are K independently sorted lists.
+     * - When all N elements do not need to be loaded and sorted together.
+     * - When the total number of intervals is much larger than the number
+     *   of employees.
+     * - This is the preferred solution for LeetCode 759.
+     *
+     * Advantage over flattening + sorting:
+     *
+     * Flatten + Sort:
+     * Time: O(N log N)
+     * Space: O(N)
+     *
+     * K-way Min Heap:
+     * Time: O(N log K)
+     * Space: O(K)
+     *
+     * When K is much smaller than N, this is more efficient.
+     */
+
+    // Add the next interval belonging to a particular employee.
+    // Only one unprocessed interval per employee is maintained in the heap.
+    private static void addNextInterval(
+        PriorityQueue<EmployeeInterval> minHeap,
+        List<List<Interval>> schedule,
+        int employeeIndex,
+        int intervalIndex
+    ) {
+        List<Interval> employeeSchedule = schedule.get(employeeIndex);
+
+        // Insert only if this employee has another interval.
+        if (intervalIndex < employeeSchedule.size()) {
+            Interval next = employeeSchedule.get(intervalIndex);
+
+            minHeap.offer(
+                new EmployeeInterval(
+                    next.start,
+                    next.end,
+                    employeeIndex,
+                    intervalIndex
+                )
+            );
+        }
+    }
+
+    public List<Interval> employeeFreeTimeMinHeap(
+        List<List<Interval>> schedule
+    ) {
+        // Min Heap always returns the globally earliest available interval.
+        PriorityQueue<EmployeeInterval> minHeap =
+            new PriorityQueue<>(EMPLOYEE_INTERVAL_ORDER);
+
+        // Initially insert only the first interval from every employee.
+        for (int employeeIndex = 0;
+             employeeIndex < schedule.size();
+             employeeIndex++) {
+
+            addNextInterval(
+                minHeap,
+                schedule,
+                employeeIndex,
+                0
+            );
+        }
+
+        // Every employee has an empty schedule.
+        if (minHeap.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<TimeInterval> freeIntervals = new ArrayList<>();
+
+        // Extract the globally earliest interval to initialize merging.
+        EmployeeInterval firstInterval = minHeap.poll();
+
+        TimeInterval currentMergedBusy = new TimeInterval(
+            firstInterval.start(),
+            firstInterval.end()
+        );
+
+        // Insert the next interval of the employee whose interval was removed.
+        addNextInterval(
+            minHeap,
+            schedule,
+            firstInterval.employeeIndex(),
+            firstInterval.intervalIndex() + 1
+        );
+
+        // Process remaining intervals in globally sorted order.
+        while (!minHeap.isEmpty()) {
+
+            EmployeeInterval next = minHeap.poll();
+
+            if (next.start() > currentMergedBusy.end()) {
+                // A gap exists between consecutive globally merged
+                // working intervals.
+                // Every employee is free during this period.
+                freeIntervals.add(
+                    new TimeInterval(
+                        currentMergedBusy.end(),
+                        next.start()
+                    )
+                );
+
+                // Start a new merged busy interval.
+                currentMergedBusy = new TimeInterval(
+                    next.start(),
+                    next.end()
+                );
+            } else {
+                // Intervals overlap or touch.
+                // Extend the current merged busy interval when necessary.
+                currentMergedBusy = new TimeInterval(
+                    currentMergedBusy.start(),
+                    Math.max(currentMergedBusy.end(), next.end())
+                );
+            }
+
+            // The interval was consumed, so insert the next interval
+            // from the same employee, if one exists.
+            addNextInterval(
+                minHeap,
+                schedule,
+                next.employeeIndex(),
+                next.intervalIndex() + 1
+            );
+        }
+
+        return toLeetCodeIntervals(freeIntervals);
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * Use the Min Heap + K-way Merge solution.
+     *
+     * Each employee's schedule is already sorted.
+     * We should take advantage of this instead of flattening and sorting
+     * all N intervals again.
+     */
+    public List<Interval> employeeFreeTime(
+        List<List<Interval>> schedule
+    ) {
+        return employeeFreeTimeMinHeap(schedule);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = total number of working intervals.
+     * K = number of employees.
+     * F = number of common free intervals.
+     *
+     * +-------------------------+----------------------+----------------+
+     * | Approach                | Time Complexity      | Auxiliary Space|
+     * +-------------------------+----------------------+----------------+
+     * | Flatten + Sort          | O(N log N)           | O(N)           |
+     * | Sweep Line              | O(N log N)           | O(N)           |
+     * | Min Heap / K-Way Merge  | O(N log K)           | O(K)           |
+     * +-------------------------+----------------------+----------------+
+     *
+     * Output space O(F) is excluded from auxiliary space.
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. FLATTEN + SORT:
+     *    Best for simplicity and when input schedules are not sorted.
+     *    Easy to derive from the Merge Intervals problem.
+     *
+     * 2. SWEEP LINE:
+     *    Best for understanding active intervals, event processing,
+     *    and resource concurrency problems.
+     *    Useful when you need to track how many intervals are active.
+     *
+     * 3. MIN HEAP + K-WAY MERGE:
+     *    BEST FOR THIS PROBLEM.
+     *    Leverages the fact that every employee's schedule is already sorted.
+     *    Maintains only one unprocessed interval per employee.
+     *    Uses O(N log K) time and O(K) auxiliary space.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * First explain Flatten + Sort because it is easy to understand:
+     * "Merge all employees' working intervals and return the gaps."
+     *
+     * Then optimize:
+     * "Each employee's schedule is already sorted. Instead of sorting
+     * all N intervals again, we can perform a K-way merge using a Min Heap."
+     *
+     * Explain that the heap stores only the next unprocessed interval
+     * from each employee.
+     *
+     * This reduces:
+     * Time: O(N log N) -> O(N log K)
+     * Auxiliary space: O(N) -> O(K)
+     *
+     * IMPORTANT PATTERN CONNECTIONS:
+     *
+     * Employee Free Time:
+     *    K sorted interval lists + Min Heap + K-way Merge.
+     *
+     * Merge K Sorted Lists:
+     *    K sorted linked lists + Min Heap.
+     *
+     * Smallest Range Covering Elements from K Lists:
+     *    K sorted lists + Min Heap + maintain current range.
+     *
+     * Find K Pairs with Smallest Sums:
+     *    Sorted candidates + Min Heap.
+     *
+     * Sweep Line:
+     *    Events + sorting + active count.
+     *
+     * These problems share the idea of processing multiple sorted
+     * sequences or interval boundaries efficiently.
+     */
+}
+

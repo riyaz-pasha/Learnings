@@ -690,3 +690,1027 @@ class TaskScheduler {
                 passed, testCases.size());
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.List;
+import java.util.PriorityQueue;
+
+/*
+ * LeetCode 621: Task Scheduler
+ *
+ * Given an array of tasks represented by uppercase characters and a
+ * cooldown period n, return the minimum number of CPU intervals needed
+ * to execute all tasks.
+ *
+ * Rules:
+ * 1. Each interval can execute at most one task.
+ * 2. The CPU can execute a task or remain idle.
+ * 3. Two occurrences of the same task must have at least n intervals
+ *    between their executions.
+ *
+ * Example:
+ * tasks = ['A','A','A','B','B','B'], n = 2
+ *
+ * One valid optimal schedule:
+ *
+ * A -> B -> Idle -> A -> B -> Idle -> A -> B
+ *
+ * Result: 8
+ *
+ * Why is the cooldown important?
+ *
+ * If n = 2, after executing A, we need two intervals before executing A again.
+ *
+ * A -> _ -> _ -> A
+ *        2 idle/task intervals
+ *
+ * Therefore, the minimum distance between consecutive occurrences of
+ * the same task is n + 1.
+ *
+ * Let:
+ * N = total number of tasks.
+ * K = number of distinct task types (at most 26).
+ * F = maximum frequency of any task.
+ * C = number of task types having frequency F.
+ *
+ * We use Java records for immutable task representations and Comparators
+ * with method references for readable PriorityQueue ordering.
+ */
+class Solution {
+
+    // Represents a task type and its remaining execution count.
+    private record TaskFrequency(char task, int remaining) {}
+
+    // Represents a task waiting for its cooldown to finish.
+    private record CoolingTask(
+        char task,
+        int remaining,
+        int availableAt
+    ) {}
+
+    // Max Heap: task with the highest remaining frequency comes first.
+    // If frequencies tie, task character provides deterministic ordering.
+    private static final Comparator<TaskFrequency> HIGHEST_FREQUENCY_FIRST =
+        Comparator.comparingInt(TaskFrequency::remaining)
+                  .reversed()
+                  .thenComparingInt(TaskFrequency::task);
+
+    // Compare cooldown entries by the time they become available.
+    private static final Comparator<CoolingTask> EARLIEST_RELEASE_FIRST =
+        Comparator.comparingInt(CoolingTask::availableAt);
+
+    // Build a frequency array for uppercase English letters.
+    private static int[] buildFrequencyCounts(char[] tasks) {
+        int[] frequencies = new int[26];
+
+        for (char task : tasks) {
+            frequencies[task - 'A']++;
+        }
+
+        return frequencies;
+    }
+
+    // Build a max heap containing one entry per distinct task type.
+    private static PriorityQueue<TaskFrequency> buildMaxHeap(
+        int[] frequencies
+    ) {
+        PriorityQueue<TaskFrequency> maxHeap =
+            new PriorityQueue<>(HIGHEST_FREQUENCY_FIRST);
+
+        for (int taskCode = 0; taskCode < frequencies.length; taskCode++) {
+            if (frequencies[taskCode] > 0) {
+                maxHeap.offer(
+                    new TaskFrequency(
+                        (char) ('A' + taskCode),
+                        frequencies[taskCode]
+                    )
+                );
+            }
+        }
+
+        return maxHeap;
+    }
+
+    // ================================================================
+    // APPROACH 1: GREEDY SIMULATION + FREQUENCY SCANNING
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * At every time interval, execute the available task with the highest
+     * remaining frequency.
+     *
+     * Why choose the highest frequency?
+     *
+     * A task with many remaining occurrences is more likely to cause idle
+     * intervals in the future.
+     *
+     * Executing it as early as possible gives its cooldown time to elapse
+     * while other tasks are being executed.
+     *
+     * We maintain:
+     *
+     * 1. remainingCounts[task]:
+     *    Number of executions remaining for each task.
+     *
+     * 2. nextAvailableTime[task]:
+     *    Earliest time when that task can execute again.
+     *
+     * 3. currentTime:
+     *    Current CPU time.
+     *
+     * At each iteration:
+     *
+     * 1. Scan all task types.
+     * 2. Among available tasks, select the one with the highest frequency.
+     * 3. If no task is available, jump directly to the earliest availability
+     *    time instead of incrementing time one interval at a time.
+     * 4. Execute the selected task.
+     * 5. Decrease its remaining frequency.
+     * 6. Update its next available time to currentTime + n + 1.
+     *
+     * Example:
+     *
+     * tasks = [A,A,A,B,B,B], n = 2
+     *
+     * Initial frequencies:
+     * A = 3, B = 3
+     *
+     * Time 0:
+     * A and B are available.
+     * Both have frequency 3. Choose A.
+     * Remaining: A=2, B=3.
+     * A becomes available again at time 3.
+     *
+     * Time 1:
+     * B is available and has frequency 3.
+     * Execute B.
+     * Remaining: A=2, B=2.
+     * B becomes available again at time 4.
+     *
+     * Time 2:
+     * Neither task is available.
+     * Jump directly to time 3.
+     *
+     * Time 3:
+     * Execute A.
+     * Remaining: A=1, B=2.
+     *
+     * Time 4:
+     * Execute B.
+     *
+     * Time 5:
+     * Neither task is available.
+     * Jump to time 6.
+     *
+     * Time 6:
+     * Execute A.
+     *
+     * Time 7:
+     * Execute B.
+     *
+     * All tasks are completed.
+     * Answer = 8.
+     *
+     * Why jump instead of incrementing time?
+     *
+     * If n is very large, incrementing time one by one would waste time
+     * processing idle intervals.
+     *
+     * We can directly jump to the earliest nextAvailableTime among the
+     * remaining tasks.
+     *
+     * Time Complexity:
+     *
+     * Let:
+     * N = total number of tasks.
+     * K = number of distinct task types.
+     *
+     * Every task is executed exactly once.
+     * Every execution scans all 26 task types.
+     *
+     * There can also be at most O(N) idle-time jumps because every jump
+     * is followed by at least one task becoming available and executing.
+     *
+     * Total: O(N * 26) = O(N * K) when considering the distinct task types.
+     *
+     * Since K <= 26, this is effectively O(N) for this problem.
+     *
+     * Space Complexity:
+     * O(26) for frequency and availability arrays.
+     * O(1) auxiliary space because the alphabet size is fixed.
+     *
+     * When to use:
+     * - Good for understanding greedy scheduling.
+     * - Good baseline simulation without a PriorityQueue.
+     * - Suitable when the number of possible task types is very small.
+     *
+     * Disadvantage:
+     * We scan all task types repeatedly instead of efficiently retrieving
+     * the task with the highest frequency.
+     */
+    public int leastIntervalFrequencyScan(char[] tasks, int cooldown) {
+        if (tasks.length == 0) {
+            return 0;
+        }
+
+        int[] remainingCounts = buildFrequencyCounts(tasks);
+
+        // Earliest time at which each task type can execute again.
+        int[] nextAvailableTime = new int[26];
+
+        int remainingTasks = tasks.length;
+        int currentTime = 0;
+
+        while (remainingTasks > 0) {
+            int selectedTaskCode = -1;
+
+            // Track the earliest time any remaining task becomes available.
+            int earliestAvailableTime = Integer.MAX_VALUE;
+
+            // Find the available task with the highest remaining frequency.
+            for (int taskCode = 0; taskCode < 26; taskCode++) {
+                if (remainingCounts[taskCode] == 0) {
+                    continue;
+                }
+
+                if (nextAvailableTime[taskCode] <= currentTime) {
+                    // This task is available.
+                    // Prefer the task with the highest remaining frequency.
+                    if (selectedTaskCode == -1 ||
+                        remainingCounts[taskCode] >
+                        remainingCounts[selectedTaskCode]) {
+
+                        selectedTaskCode = taskCode;
+                    }
+                } else {
+                    // This task is still cooling down.
+                    earliestAvailableTime = Math.min(
+                        earliestAvailableTime,
+                        nextAvailableTime[taskCode]
+                    );
+                }
+            }
+
+            if (selectedTaskCode == -1) {
+                // No task can execute right now.
+                // Jump directly to the earliest task availability.
+                currentTime = earliestAvailableTime;
+                continue;
+            }
+
+            // Execute the selected task.
+            remainingCounts[selectedTaskCode]--;
+            remainingTasks--;
+
+            // If executed at time t, the next execution is allowed at t+n+1.
+            nextAvailableTime[selectedTaskCode] =
+                currentTime + cooldown + 1;
+
+            currentTime++;
+        }
+
+        return currentTime;
+    }
+
+    // ================================================================
+    // APPROACH 2: GREEDY + MAX HEAP + COOLDOWN QUEUE
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * This improves Approach 1 by using a Max Heap to retrieve the task
+     * having the highest remaining frequency in O(log K).
+     *
+     * We maintain two collections:
+     *
+     * 1. availableTasks:
+     *    Max Heap containing tasks that can execute now.
+     *    Highest remaining frequency comes first.
+     *
+     * 2. coolingTasks:
+     *    Queue containing tasks that are currently cooling down.
+     *    Each entry stores the time at which the task becomes available.
+     *
+     * Why use a Queue for cooling tasks instead of another PriorityQueue?
+     *
+     * Every task is executed at an increasing currentTime.
+     * Its release time is currentTime + cooldown.
+     *
+     * Therefore, tasks enter the cooldown queue in non-decreasing release
+     * time order.
+     *
+     * An ArrayDeque is sufficient because the earliest release is always
+     * at the front.
+     *
+     * Algorithm:
+     *
+     * 1. Insert every distinct task type into the Max Heap.
+     * 2. At each currentTime, release all tasks whose cooldown has expired.
+     * 3. If the Max Heap is empty, jump to the earliest release time.
+     * 4. Otherwise, remove the task with the highest remaining frequency.
+     * 5. Execute it and decrement its remaining frequency.
+     * 6. Increase currentTime.
+     * 7. If occurrences remain, put the task into the cooldown queue.
+     *
+     * Important cooldown calculation:
+     *
+     * Suppose a task executes at time 5 and cooldown = 2.
+     *
+     * Schedule:
+     * Time 5: A
+     * Time 6: B or idle
+     * Time 7: C or idle
+     * Time 8: A can execute again.
+     *
+     * After executing A:
+     * currentTime becomes 6.
+     * availableAt = currentTime + cooldown = 6 + 2 = 8.
+     *
+     * Therefore, the task is released at time 8.
+     *
+     * Example:
+     *
+     * tasks = [A,A,A,B,B,B], cooldown = 2
+     *
+     * Initially:
+     * Max Heap: A(3), B(3)
+     * Cooldown Queue: []
+     *
+     * Time 0:
+     * Execute A.
+     * A(2) becomes available at time 3.
+     * Max Heap: B(3)
+     *
+     * Time 1:
+     * Execute B.
+     * B(2) becomes available at time 4.
+     * Max Heap: []
+     *
+     * Time 2:
+     * No available tasks.
+     * Jump to time 3.
+     *
+     * Time 3:
+     * Release A(2).
+     * Execute A.
+     * A(1) becomes available at time 6.
+     *
+     * Time 4:
+     * Release B(2).
+     * Execute B.
+     * B(1) becomes available at time 7.
+     *
+     * Time 5:
+     * No available tasks.
+     * Jump to time 6.
+     *
+     * Time 6:
+     * Release A(1).
+     * Execute A. A is completed.
+     *
+     * Time 7:
+     * Release B(1).
+     * Execute B. B is completed.
+     *
+     * Total intervals = 8.
+     *
+     * Time Complexity:
+     *
+     * Let K be the number of distinct task types and N the number of tasks.
+     *
+     * Building the initial Max Heap: O(K log K).
+     *
+     * Each execution:
+     * - Poll from Max Heap: O(log K).
+     * - Reinsert after cooldown: O(log K).
+     * - Add/remove from ArrayDeque: O(1).
+     *
+     * Every task occurrence is executed exactly once.
+     * Therefore, there are O(N) heap operations.
+     *
+     * Overall: O(N log K).
+     *
+     * Idle time is skipped directly, so it does not add O(answer) work.
+     *
+     * Space Complexity:
+     * Max Heap contains at most K task types.
+     * Cooldown Queue contains at most K task types.
+     *
+     * Overall: O(K).
+     *
+     * When to use:
+     * - When you want to simulate an actual CPU scheduler.
+     * - When you need to construct a valid execution order.
+     * - When task types or cooldown behavior may be generalized.
+     * - A standard greedy + PriorityQueue interview solution.
+     *
+     * Advantage:
+     * More efficient task selection than frequency scanning.
+     * Also demonstrates how to combine a Max Heap with a cooldown Queue.
+     */
+    public int leastIntervalMaxHeapAndQueue(char[] tasks, int cooldown) {
+        if (tasks.length == 0) {
+            return 0;
+        }
+
+        int[] frequencies = buildFrequencyCounts(tasks);
+
+        // Max Heap: always select the task with the highest remaining count.
+        PriorityQueue<TaskFrequency> availableTasks =
+            buildMaxHeap(frequencies);
+
+        // Tasks are inserted in non-decreasing release-time order.
+        Deque<CoolingTask> coolingTasks = new ArrayDeque<>();
+
+        int currentTime = 0;
+
+        while (!availableTasks.isEmpty() || !coolingTasks.isEmpty()) {
+
+            // Release every task whose cooldown has expired.
+            while (!coolingTasks.isEmpty() &&
+                   coolingTasks.peekFirst().availableAt() <= currentTime) {
+
+                CoolingTask releasedTask = coolingTasks.removeFirst();
+
+                availableTasks.offer(
+                    new TaskFrequency(
+                        releasedTask.task(),
+                        releasedTask.remaining()
+                    )
+                );
+            }
+
+            if (availableTasks.isEmpty()) {
+                // All remaining tasks are cooling down.
+                // No reason to simulate each idle interval separately.
+                currentTime = coolingTasks.peekFirst().availableAt();
+                continue;
+            }
+
+            // Choose the task with the highest remaining frequency.
+            TaskFrequency selectedTask = availableTasks.poll();
+
+            int remainingCount = selectedTask.remaining() - 1;
+
+            // Execute the task in the current interval.
+            currentTime++;
+
+            if (remainingCount > 0) {
+                // The task has more occurrences.
+                // It can execute again after n complete intervals.
+                int nextAvailableTime = currentTime + cooldown;
+
+                coolingTasks.addLast(
+                    new CoolingTask(
+                        selectedTask.task(),
+                        remainingCount,
+                        nextAvailableTime
+                    )
+                );
+            }
+        }
+
+        return currentTime;
+    }
+
+    // ================================================================
+    // APPROACH 3: GREEDY + MAX HEAP + CYCLES OF (n+1)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * Instead of simulating individual time intervals and maintaining
+     * a cooldown queue, divide the schedule into cycles of length n+1.
+     *
+     * Why n+1?
+     *
+     * The same task cannot execute again until n intervals have passed.
+     * Therefore, a task executed at the beginning of a cycle cannot
+     * execute again within that cycle.
+     *
+     * During each cycle:
+     * - Execute at most n+1 different task types.
+     * - Always select the task having the highest remaining frequency.
+     * - Temporarily store the executed tasks with remaining occurrences.
+     * - Reinsert them into the Max Heap after the cycle ends.
+     *
+     * Why temporarily store executed tasks?
+     *
+     * A task cannot execute twice within the same cycle.
+     * If we immediately reinsert it into the Max Heap, we might execute
+     * the same task again before its cooldown expires.
+     *
+     * Example:
+     *
+     * tasks = [A,A,A,B,B,B], n = 2
+     *
+     * Cycle length = n+1 = 3.
+     *
+     * CYCLE 1:
+     *
+     * Max Heap: A(3), B(3)
+     *
+     * Slot 0: Execute A. Remaining A=2.
+     * Slot 1: Execute B. Remaining B=2.
+     * Slot 2: No task is available in the heap.
+     *
+     * Temporary list: A(2), B(2).
+     * Reinsert after the cycle.
+     *
+     * Elapsed time = 3.
+     *
+     * CYCLE 2:
+     *
+     * Slot 0: Execute A. Remaining A=1.
+     * Slot 1: Execute B. Remaining B=1.
+     * Slot 2: Idle.
+     *
+     * Temporary list: A(1), B(1).
+     * Reinsert after the cycle.
+     *
+     * Elapsed time = 3.
+     *
+     * CYCLE 3:
+     *
+     * Slot 0: Execute A. Completed.
+     * Slot 1: Execute B. Completed.
+     *
+     * All tasks are completed.
+     *
+     * Elapsed time = 2.
+     *
+     * Total = 3 + 3 + 2 = 8.
+     *
+     * IMPORTANT OPTIMIZATION:
+     *
+     * We do not always need to count a complete n+1 cycle.
+     *
+     * If all tasks finish during the current cycle, there is no reason
+     * to count the remaining idle slots.
+     *
+     * Example:
+     * tasks = [A,B,C], n = 5
+     *
+     * We execute A, B, C and finish.
+     * Answer = 3, not 6.
+     *
+     * Therefore:
+     * If tasks remain after the cycle, add n+1.
+     * Otherwise, add only the number of tasks executed in that cycle.
+     *
+     * Time Complexity:
+     *
+     * Building the Max Heap: O(K log K).
+     *
+     * Every task occurrence is removed from the heap exactly once.
+     * Each removal costs O(log K).
+     * Reinserting remaining task counts also costs O(log K).
+     *
+     * The temporary list holds at most K task types.
+     *
+     * Overall: O(N log K).
+     *
+     * Space Complexity:
+     * Max Heap: O(K).
+     * Temporary list: O(K).
+     *
+     * Overall: O(K).
+     *
+     * When to use:
+     * - When you want a simple simulation based on fixed cooldown cycles.
+     * - When you do not need to maintain explicit release timestamps.
+     * - Useful for understanding how the n+1 scheduling frame works.
+     *
+     * Difference from Approach 2:
+     * Approach 2 simulates time and maintains a cooldown queue.
+     * Approach 3 processes tasks in batches of n+1 intervals.
+     *
+     * Both have O(N log K) time and O(K) auxiliary space.
+     */
+    public int leastIntervalMaxHeapByCycles(char[] tasks, int cooldown) {
+        if (tasks.length == 0) {
+            return 0;
+        }
+
+        int[] frequencies = buildFrequencyCounts(tasks);
+
+        PriorityQueue<TaskFrequency> maxHeap = buildMaxHeap(frequencies);
+
+        int totalIntervals = 0;
+
+        while (!maxHeap.isEmpty()) {
+
+            // Tasks executed in this cycle cannot be selected again
+            // until the current cycle has finished.
+            List<TaskFrequency> executedTasks = new ArrayList<>();
+
+            int executedInCycle = 0;
+
+            // A complete cycle contains at most n+1 intervals.
+            for (int slot = 0;
+                 slot <= cooldown && !maxHeap.isEmpty();
+                 slot++) {
+
+                TaskFrequency selectedTask = maxHeap.poll();
+
+                int remainingCount = selectedTask.remaining() - 1;
+
+                // Store only tasks that still have occurrences remaining.
+                if (remainingCount > 0) {
+                    executedTasks.add(
+                        new TaskFrequency(
+                            selectedTask.task(),
+                            remainingCount
+                        )
+                    );
+                }
+
+                executedInCycle++;
+            }
+
+            // All tasks from the cycle can become candidates again.
+            // Their cooldown has now elapsed.
+            maxHeap.addAll(executedTasks);
+
+            if (maxHeap.isEmpty()) {
+                // Every task has finished.
+                // Do not count unnecessary trailing idle intervals.
+                totalIntervals += executedInCycle;
+            } else {
+                // More tasks remain.
+                // The complete n+1 cycle must elapse before a task
+                // executed in this cycle can be scheduled again.
+                totalIntervals += cooldown + 1;
+            }
+        }
+
+        return totalIntervals;
+    }
+
+    // ================================================================
+    // APPROACH 4: MATHEMATICAL FORMULA (OPTIMAL)
+    // ================================================================
+    /*
+     * Intuition:
+     *
+     * We do not actually need to simulate the schedule.
+     *
+     * The answer can be derived directly from task frequencies.
+     *
+     * The key observation:
+     *
+     * The most frequent task determines how much spacing is required.
+     *
+     * Suppose:
+     * tasks = [A,A,A,A,B,B,C]
+     * cooldown = 2
+     *
+     * Frequencies:
+     * A = 4
+     * B = 2
+     * C = 1
+     *
+     * A is the most frequent task, appearing 4 times.
+     *
+     * The four occurrences of A must have at least two intervals
+     * between consecutive executions.
+     *
+     * Therefore, the minimum possible structure is:
+     *
+     * A -> _ -> _ -> A -> _ -> _ -> A -> _ -> _ -> A
+     *
+     * There are:
+     * maxFrequency - 1 = 3 gaps between consecutive A occurrences.
+     *
+     * Each gap needs:
+     * cooldown = 2 intervals.
+     *
+     * There are also four occurrences of A.
+     *
+     * Minimum frame:
+     *
+     * (maxFrequency - 1) * (cooldown + 1) + 1
+     *
+     * = (4 - 1) * (2 + 1) + 1
+     * = 10
+     *
+     * We can fill the empty slots with B and C:
+     *
+     * A -> B -> C -> A -> B -> Idle -> A -> Idle -> Idle -> A
+     *
+     * Total = 10.
+     *
+     * But what happens when multiple tasks share the maximum frequency?
+     *
+     * Example:
+     * tasks = [A,A,A,B,B,B]
+     * cooldown = 2
+     *
+     * Frequencies:
+     * A = 3
+     * B = 3
+     *
+     * maxFrequency = 3
+     * countOfMaxFrequency = 2
+     *
+     * We need to account for both A and B in the final group.
+     *
+     * Formula:
+     * (maxFrequency - 1) * (cooldown + 1) + countOfMaxFrequency
+     *
+     * = (3 - 1) * (2 + 1) + 2
+     * = 8
+     *
+     * Schedule:
+     * A -> B -> Idle -> A -> B -> Idle -> A -> B
+     *
+     * Answer = 8.
+     *
+     * THE FINAL FORMULA:
+     *
+     * Let:
+     * N = total number of tasks.
+     * F = maximum frequency of any task.
+     * C = number of task types having frequency F.
+     * n = cooldown.
+     *
+     * minimumFrameLength = (F - 1) * (n + 1) + C
+     *
+     * Answer = max(N, minimumFrameLength)
+     *
+     * WHY max(N, minimumFrameLength)?
+     *
+     * Case 1: Not enough tasks to fill the frame.
+     *
+     * Example:
+     * tasks = [A,A,A,B,B,B], n = 2
+     *
+     * N = 6.
+     * Frame length = 8.
+     *
+     * At least two idle intervals are necessary.
+     * Answer = max(6,8) = 8.
+     *
+     * Case 2: Enough tasks to fill the frame.
+     *
+     * Example:
+     * tasks = [A,A,A,B,B,B,C,D], n = 2
+     *
+     * N = 8.
+     * Frame length = 8.
+     *
+     * C and D fill the available slots.
+     * No idle intervals are necessary.
+     * Answer = max(8,8) = 8.
+     *
+     * Case 3: Many additional tasks.
+     *
+     * Example:
+     * tasks = [A,A,A,B,B,B,C,C,D,D,E,E], n = 2
+     *
+     * N = 12.
+     * Frame length = 8.
+     *
+     * There are enough tasks to fill every interval.
+     * Answer = max(12,8) = 12.
+     *
+     * WHY IS THIS OPTIMAL?
+     *
+     * 1. Lower bound:
+     *    A task with maximum frequency F must execute F times.
+     *    Between its consecutive executions, at least n intervals must pass.
+     *    Therefore, the schedule needs at least (F-1)*(n+1) intervals,
+     *    with the final group accounting for C equally frequent tasks.
+     *
+     *    So the answer cannot be smaller than:
+     *    (F-1)*(n+1)+C.
+     *
+     * 2. Total task count:
+     *    We obviously need at least N intervals to execute N tasks.
+     *
+     * 3. Achievability:
+     *    Arrange the maximum-frequency tasks into the frame and fill
+     *    available gaps with other tasks.
+     *    If tasks run out before the frame is filled, the remaining
+     *    positions must be idle.
+     *    Otherwise, all positions can be filled.
+     *
+     * Therefore, max(N, frameLength) is both a lower bound and achievable.
+     *
+     * Time Complexity:
+     *
+     * 1. Build frequency array:
+     *    O(N).
+     *
+     * 2. Find maximum frequency:
+     *    Scan 26 entries: O(26).
+     *
+     * 3. Count how many tasks have the maximum frequency:
+     *    Scan 26 entries: O(26).
+     *
+     * Overall: O(N + 26) = O(N).
+     *
+     * Space Complexity:
+     * O(26) for the frequency array.
+     * Since the alphabet size is fixed, this is O(1) auxiliary space.
+     *
+     * When to use:
+     * - BEST APPROACH for LeetCode 621.
+     * - When only the minimum number of intervals is required.
+     * - When we do not need to construct the actual task execution order.
+     * - When the input has fixed task types and uniform cooldown.
+     *
+     * Advantage:
+     * No simulation, no sorting, no heap and no idle-time processing.
+     * It achieves O(N) time and O(1) auxiliary space.
+     */
+    public int leastIntervalMath(char[] tasks, int cooldown) {
+        if (tasks.length == 0) {
+            return 0;
+        }
+
+        int[] frequencies = buildFrequencyCounts(tasks);
+
+        int maximumFrequency = 0;
+
+        // Find the maximum frequency among all task types.
+        for (int frequency : frequencies) {
+            maximumFrequency = Math.max(maximumFrequency, frequency);
+        }
+
+        int countOfMaximumFrequency = 0;
+
+        // Count how many task types have this maximum frequency.
+        for (int frequency : frequencies) {
+            if (frequency == maximumFrequency) {
+                countOfMaximumFrequency++;
+            }
+        }
+
+        // Minimum frame required to separate the most frequent tasks.
+        // Use long for intermediate arithmetic to avoid integer overflow.
+        long minimumFrameLength =
+            (long) (maximumFrequency - 1) * (cooldown + 1)
+            + countOfMaximumFrequency;
+
+        // Either the frame requires idle intervals, or the remaining tasks
+        // are sufficient to fill the entire schedule.
+        return (int) Math.max(
+            (long) tasks.length,
+            minimumFrameLength
+        );
+    }
+
+    // ================================================================
+    // LEETCODE SUBMISSION METHOD
+    // ================================================================
+    /*
+     * The problem only asks for the minimum number of intervals.
+     *
+     * We do not need to construct the actual execution sequence.
+     * Therefore, the mathematical formula is the best solution.
+     */
+    public int leastInterval(char[] tasks, int n) {
+        return leastIntervalMath(tasks, n);
+    }
+
+    // ================================================================
+    // APPROACH COMPARISON
+    // ================================================================
+    /*
+     * Let:
+     * N = total number of tasks.
+     * K = number of distinct task types (K <= 26).
+     * F = maximum frequency.
+     *
+     * +------------------------------+------------------+----------------+
+     * | Approach                     | Time             | Auxiliary Space|
+     * +------------------------------+------------------+----------------+
+     * | Greedy Frequency Scanning    | O(N*K)           | O(K)           |
+     * | Max Heap + Cooldown Queue    | O(N log K)       | O(K)           |
+     * | Max Heap + Cycles            | O(N log K)       | O(K)           |
+     * | Mathematical Formula         | O(N + K)         | O(K)           |
+     * +------------------------------+------------------+----------------+
+     *
+     * Since K <= 26, the mathematical solution is effectively:
+     * Time: O(N)
+     * Auxiliary Space: O(1)
+     *
+     * WHICH APPROACH SHOULD YOU USE?
+     *
+     * 1. GREEDY FREQUENCY SCANNING:
+     *    Best for understanding the scheduling decision.
+     *    At each time, choose the available task with the highest frequency.
+     *    Useful when the task alphabet is very small.
+     *
+     * 2. MAX HEAP + COOLDOWN QUEUE:
+     *    Best when you want to simulate actual scheduling.
+     *    Efficiently selects available tasks and tracks cooldown release times.
+     *    Useful when you need to construct a valid execution order.
+     *
+     * 3. MAX HEAP + CYCLES:
+     *    A cleaner simulation when cooldown periods naturally divide
+     *    execution into groups of n+1 intervals.
+     *    Avoids maintaining explicit cooldown timestamps.
+     *
+     * 4. MATHEMATICAL FORMULA:
+     *    BEST FOR THE ACTUAL PROBLEM.
+     *    Requires only task frequencies.
+     *    No simulation or PriorityQueue is needed.
+     *    O(N) time and O(1) auxiliary space.
+     *
+     * INTERVIEW RECOMMENDATION:
+     *
+     * First explain the greedy idea:
+     * "Always execute the available task with the highest remaining frequency."
+     *
+     * Then show the Max Heap simulation.
+     * This demonstrates your ability to model scheduling with a PriorityQueue.
+     *
+     * Finally derive the frequency formula:
+     * "The most frequent task determines the minimum required spacing.
+     * We calculate the minimum frame length and compare it with the total
+     * number of tasks."
+     *
+     * KEY PATTERNS TO REMEMBER:
+     *
+     * Task Scheduler:
+     *    Frequency Counting + Greedy + Max Heap / Mathematics.
+     *
+     * Reorganize String:
+     *    Frequency Counting + Max Heap + Greedy.
+     *
+     * Rearrange String k Distance Apart:
+     *    Frequency Counting + Max Heap + Cooldown Queue.
+     *
+     * Distant Barcodes:
+     *    Frequency Counting + Max Heap + Greedy.
+     *
+     * These problems share the core idea:
+     * Schedule the most frequent remaining element first so that its
+     * required separation time can be satisfied while other elements
+     * are being processed.
+     */
+}
+
